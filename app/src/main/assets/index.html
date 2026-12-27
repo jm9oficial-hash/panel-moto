@@ -290,6 +290,16 @@ a { color: inherit; text-decoration: none; }
 .drawer-app { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 600; text-align: center; }
 .drawer-app img { width: 48px; height: 48px; border-radius: 12px; }
 .drawer-app span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fuel-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.fuel-stat { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 10px 12px; }
+.fuel-stat small { display: block; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+.fuel-stat strong { font-size: 20px; }
+.fuel-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fuel-form input[type="number"] { flex: 1 1 110px; min-width: 0; }
+.fuel-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.fuel-row { display: flex; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+.fuel-alert { background: #b45309; color: #fff; border-radius: 12px; padding: 10px 12px; font-weight: 700; }
+.fuel-alert[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -350,6 +360,7 @@ a { color: inherit; text-decoration: none; }
         <button class="chip native-only" id="apps-chip" type="button" hidden>Todas las apps</button>
         <button class="chip native-only" id="home-chip" type="button" hidden>Ser inicio</button>
         <button class="chip native-only" id="overlay-chip" type="button" hidden>Flotante: activar</button>
+        <button class="chip" id="fuel-chip" type="button">Gasolina</button>
       </div>
       <form class="add" id="add-form" hidden>
         <input id="place-name" type="text" placeholder="Nombre" aria-label="Nombre del lugar" maxlength="20">
@@ -402,6 +413,32 @@ a { color: inherit; text-decoration: none; }
     <button class="btn" id="drawer-close" type="button">Cerrar</button>
   </div>
   <div class="drawer-grid" id="drawer-grid"></div>
+</div>
+<div class="drawer" id="fuel-sheet" hidden role="dialog" aria-label="Gasolina y mantenimiento">
+  <div class="drawer-head">
+    <strong style="flex:1;font-size:18px">Gasolina y mantenimiento</strong>
+    <button class="btn" id="fuel-close" type="button">Cerrar</button>
+  </div>
+  <div class="fuel-alert" id="fuel-alert" hidden></div>
+  <div class="fuel-stats">
+    <div class="fuel-stat"><small>ODÓMETRO</small><strong id="fuel-odo">0 km</strong></div>
+    <div class="fuel-stat"><small>RENDIMIENTO</small><strong id="fuel-econ">-- km/l</strong></div>
+    <div class="fuel-stat"><small>GASTO DEL MES</small><strong id="fuel-month">$0</strong></div>
+    <div class="fuel-stat"><small>PRÓXIMO SERVICIO</small><strong id="fuel-service">--</strong></div>
+  </div>
+  <form class="fuel-form" id="fuel-form">
+    <input id="fuel-liters" type="number" step="0.01" min="0" placeholder="Litros" aria-label="Litros cargados">
+    <input id="fuel-cost" type="number" step="0.01" min="0" placeholder="Pesos $" aria-label="Costo en pesos">
+    <input id="fuel-odo-input" type="number" step="0.1" min="0" placeholder="Odómetro km" aria-label="Odómetro en kilómetros">
+    <label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input id="fuel-full" type="checkbox" checked> Tanque lleno</label>
+    <button class="btn primary" type="submit">Registrar carga</button>
+  </form>
+  <form class="fuel-form" id="service-form">
+    <input id="service-every" type="number" step="50" min="0" placeholder="Servicio cada km" aria-label="Servicio cada cuántos kilómetros">
+    <input id="service-last" type="number" step="0.1" min="0" placeholder="Último servicio km" aria-label="Odómetro del último servicio">
+    <button class="btn" type="submit">Guardar servicio</button>
+  </form>
+  <div class="fuel-list" id="fuel-list"></div>
 </div>
 <script>
 (function () {
@@ -609,6 +646,119 @@ a { color: inherit; text-decoration: none; }
   }
   } catch (e) { /* el launcher es opcional; el panel sigue */ }
 
+  /* Gasolina, consumo y mantenimiento (guardado en el teléfono) */
+  try {
+  var FUEL_KEY = "panelmoto.fuel.v1";
+  var fuel = { odoKm: 0, lastTotalM: null, fills: [], serviceEvery: 3000, lastServiceOdo: null };
+  try {
+    var savedFuel = JSON.parse(localStorage.getItem(FUEL_KEY) || "null");
+    if (savedFuel && typeof savedFuel === "object") {
+      for (var fk in fuel) if (savedFuel[fk] !== undefined) fuel[fk] = savedFuel[fk];
+      if (!Array.isArray(fuel.fills)) fuel.fills = [];
+    }
+  } catch (e) {}
+  var fuelSaveAt = 0;
+  function saveFuel(force) {
+    var now = Date.now();
+    if (!force && now - fuelSaveAt < 5000) return;
+    fuelSaveAt = now;
+    try { localStorage.setItem(FUEL_KEY, JSON.stringify(fuel)); } catch (e) {}
+  }
+  window.onOdoDelta = function (totalDistM) {
+    if (typeof totalDistM !== "number") return;
+    if (fuel.lastTotalM !== null && totalDistM > fuel.lastTotalM) {
+      var deltaKm = (totalDistM - fuel.lastTotalM) / 1000;
+      if (deltaKm < 5) { fuel.odoKm += deltaKm; saveFuel(false); paintFuel(); }
+    }
+    fuel.lastTotalM = totalDistM;
+  };
+  function fuelEconomy() {
+    // Rendimiento tanque lleno a tanque lleno
+    var lastFullOdo = null, litersSince = 0, result = null;
+    fuel.fills.forEach(function (f) {
+      if (lastFullOdo !== null) litersSince += f.liters;
+      if (f.full) {
+        if (lastFullOdo !== null && litersSince > 0 && f.odo > lastFullOdo) {
+          result = (f.odo - lastFullOdo) / litersSince;
+        }
+        lastFullOdo = f.odo; litersSince = 0;
+      }
+    });
+    return result;
+  }
+  function paintFuel() {
+    var econ = fuelEconomy();
+    $("fuel-odo").textContent = Math.round(fuel.odoKm).toLocaleString("es-MX") + " km";
+    $("fuel-econ").textContent = econ ? econ.toFixed(1) + " km/l" : "-- km/l";
+    var now = new Date(), monthCost = 0;
+    fuel.fills.forEach(function (f) {
+      var d = new Date(f.t);
+      if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) monthCost += f.cost;
+    });
+    $("fuel-month").textContent = "$" + Math.round(monthCost).toLocaleString("es-MX");
+    var alert = $("fuel-alert"), chip = $("fuel-chip");
+    if (fuel.lastServiceOdo !== null && fuel.serviceEvery > 0) {
+      var dueAt = fuel.lastServiceOdo + fuel.serviceEvery;
+      var left = Math.round(dueAt - fuel.odoKm);
+      $("fuel-service").textContent = left > 0 ? "en " + left.toLocaleString("es-MX") + " km" : "¡ya toca!";
+      if (left <= 100) {
+        alert.hidden = false;
+        alert.textContent = left > 0
+          ? "Servicio en " + left + " km: ve agendándolo."
+          : "Servicio vencido por " + Math.abs(left) + " km.";
+        chip.textContent = "Gasolina ⚠";
+      } else {
+        alert.hidden = true; chip.textContent = "Gasolina";
+      }
+    } else {
+      $("fuel-service").textContent = "--";
+      alert.hidden = true; chip.textContent = "Gasolina";
+    }
+    var list = $("fuel-list");
+    list.innerHTML = "";
+    fuel.fills.slice(-8).reverse().forEach(function (f) {
+      var row = document.createElement("div");
+      row.className = "fuel-row";
+      var d = new Date(f.t);
+      row.innerHTML = "<span>" + d.toLocaleDateString("es-MX", { day: "numeric", month: "short" })
+        + " · " + f.liters.toFixed(2) + " l" + (f.full ? " · lleno" : "") + "</span>"
+        + "<span>$" + Math.round(f.cost) + " · " + Math.round(f.odo).toLocaleString("es-MX") + " km</span>";
+      list.appendChild(row);
+    });
+    if (!fuel.fills.length) {
+      list.innerHTML = '<p class="gps">Registra tu primera carga: litros, pesos y el odómetro de la moto.</p>';
+    }
+  }
+  $("fuel-chip").addEventListener("click", function () {
+    $("fuel-odo-input").value = Math.round(fuel.odoKm * 10) / 10 || "";
+    $("service-every").value = fuel.serviceEvery || "";
+    $("service-last").value = fuel.lastServiceOdo !== null ? fuel.lastServiceOdo : "";
+    paintFuel();
+    $("fuel-sheet").hidden = false;
+  });
+  $("fuel-close").addEventListener("click", function () { $("fuel-sheet").hidden = true; });
+  $("fuel-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var liters = parseFloat($("fuel-liters").value);
+    var cost = parseFloat($("fuel-cost").value) || 0;
+    var odo = parseFloat($("fuel-odo-input").value);
+    if (!(liters > 0) || !(odo >= 0)) return;
+    fuel.odoKm = Math.max(fuel.odoKm, odo);
+    fuel.fills.push({ t: Date.now(), liters: liters, cost: cost, odo: odo, full: $("fuel-full").checked });
+    saveFuel(true); paintFuel();
+    $("fuel-liters").value = ""; $("fuel-cost").value = "";
+  });
+  $("service-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var every = parseFloat($("service-every").value);
+    var last = parseFloat($("service-last").value);
+    if (every > 0) fuel.serviceEvery = every;
+    if (last >= 0) fuel.lastServiceOdo = last;
+    saveFuel(true); paintFuel();
+  });
+  paintFuel();
+  } catch (e) { /* gasolina es opcional; el panel sigue */ }
+
   /* Speed, trip distance and heading, pushed by MainActivity */
   var lastTotalDist = null, baseDist = null, accumDist = 0, maxSpeed = 0;
   function tripDistM() {
@@ -629,6 +779,7 @@ a { color: inherit; text-decoration: none; }
   window.onSpeed = function (kmh, totalDistM, bearing) {
     var gps = $("gps");
     if (typeof totalDistM === "number") lastTotalDist = totalDistM;
+    if (window.onOdoDelta) window.onOdoDelta(totalDistM);
     if (kmh === null || kmh === undefined) {
       $("speed").textContent = "--";
       gps.textContent = "Sin señal GPS";
