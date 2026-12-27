@@ -26,6 +26,8 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.view.View;
@@ -68,7 +70,9 @@ public class MainActivity extends Activity implements LocationListener {
     private float smoothedKmh = 0f;
     private boolean hasSmoothed = false;
     private WindowManager windowManager;
-    private TextView overlayButton;
+    private View overlayButton;
+    private TextView dockTime;
+    private TextView dockBatt;
     private WindowManager.LayoutParams overlayParams;
 
     private final Runnable staleCheck = new Runnable() {
@@ -367,7 +371,7 @@ public class MainActivity extends Activity implements LocationListener {
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
-            // Botón flotante para regresar al panel desde Maps/Waze/etc.
+            // Barra lateral para cambiar de app o regresar al panel desde Maps/Waze/etc.
             handler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
@@ -386,7 +390,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
 
-    // ---- Botón flotante de regreso al panel ----
+    // ---- Barra lateral flotante tipo CarPlay ----
 
     private boolean overlayGranted() {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
@@ -397,81 +401,250 @@ public class MainActivity extends Activity implements LocationListener {
         js("window.onOverlayState && window.onOverlayState(" + overlayGranted() + ")");
     }
 
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable roundedBg(int color, float radiusDp) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp((int) radiusDp));
+        return bg;
+    }
+
+    private final Runnable dockClock = new Runnable() {
+        @Override
+        public void run() {
+            updateDockClock();
+            if (overlayButton != null) {
+                handler.postDelayed(this, 20000);
+            }
+        }
+    };
+
+    private void updateDockClock() {
+        if (dockTime != null) {
+            dockTime.setText(new java.text.SimpleDateFormat("h:mm", Locale.US)
+                    .format(new java.util.Date()));
+        }
+        if (dockBatt != null) {
+            try {
+                Intent b = registerReceiver(null,
+                        new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b != null) {
+                    int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                    int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                    if (level >= 0 && scale > 0) {
+                        dockBatt.setText(Math.round(level * 100f / scale) + "%");
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void launchFromDock(String pkg, String fallbackUrl) {
+        Intent i = pkg != null ? getPackageManager().getLaunchIntentForPackage(pkg) : null;
+        if (i != null) {
+            launch(i);
+        } else if (fallbackUrl != null) {
+            openUrl(fallbackUrl);
+        }
+    }
+
+    /** Icono de la barra: icono real de la app si existe; si no, un símbolo. */
+    private View dockIcon(String pkg, String symbol, final String fallbackUrl) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        lp.topMargin = dp(6);
+        lp.bottomMargin = dp(6);
+        View v;
+        Drawable icon = null;
+        try {
+            if (pkg != null) {
+                icon = getPackageManager().getApplicationIcon(pkg);
+            }
+        } catch (Exception ignored) {
+        }
+        if (icon != null) {
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(icon);
+            iv.setPadding(dp(5), dp(5), dp(5), dp(5));
+            iv.setBackground(roundedBg(Color.argb(38, 255, 255, 255), 14));
+            v = iv;
+        } else {
+            TextView tv = new TextView(this);
+            tv.setText(symbol);
+            tv.setTextSize(24);
+            tv.setGravity(Gravity.CENTER);
+            tv.setBackground(roundedBg(Color.argb(38, 255, 255, 255), 14));
+            v = tv;
+        }
+        v.setLayoutParams(lp);
+        final String p = pkg;
+        v.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                launchFromDock(p, fallbackUrl);
+            }
+        });
+        return v;
+    }
+
+    /**
+     * Barra lateral tipo CarPlay sobre otras apps: hora, batería, accesos
+     * directos y regreso al panel. Se puede colapsar a una pestaña angosta
+     * para recuperar la pantalla completa de Maps/Waze.
+     */
     private void showOverlayButton() {
         try {
             if (!overlayGranted() || overlayButton != null) {
                 return;
             }
-            TextView btn = new TextView(this);
-            btn.setText("\u2302 Panel");
-            btn.setTextColor(Color.WHITE);
-            btn.setTextSize(16);
-            btn.setPadding(36, 22, 36, 22);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Color.argb(235, 10, 132, 255));
-            bg.setCornerRadius(60f);
-            btn.setBackground(bg);
+            final LinearLayout dock = new LinearLayout(this);
+            dock.setOrientation(LinearLayout.VERTICAL);
+            dock.setBackgroundColor(Color.argb(242, 13, 20, 32));
+
+            final LinearLayout full = new LinearLayout(this);
+            full.setOrientation(LinearLayout.VERTICAL);
+            full.setGravity(Gravity.CENTER_HORIZONTAL);
+            full.setPadding(0, dp(14), 0, dp(10));
+
+            dockTime = new TextView(this);
+            dockTime.setTextColor(Color.WHITE);
+            dockTime.setTextSize(16);
+            dockTime.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            dockTime.setGravity(Gravity.CENTER);
+            full.addView(dockTime);
+
+            dockBatt = new TextView(this);
+            dockBatt.setTextColor(Color.rgb(147, 162, 184));
+            dockBatt.setTextSize(11);
+            dockBatt.setGravity(Gravity.CENTER);
+            full.addView(dockBatt);
+
+            View spacerTop = new View(this);
+            spacerTop.setLayoutParams(new LinearLayout.LayoutParams(dp(1), dp(16)));
+            full.addView(spacerTop);
+
+            full.addView(dockIcon(MAPS_PKG, "\uD83D\uDDFA", "https://www.google.com/maps"));
+            full.addView(dockIcon("com.spotify.music", "\uD83C\uDFB5", "https://open.spotify.com"));
+            full.addView(dockIcon("com.whatsapp", "\uD83D\uDCAC", "https://web.whatsapp.com"));
+
+            // Teléfono: icono del marcador del sistema si se puede resolver.
+            String dialerPkg = null;
+            try {
+                ResolveInfo ri = getPackageManager().resolveActivity(
+                        new Intent(Intent.ACTION_DIAL), PackageManager.MATCH_DEFAULT_ONLY);
+                if (ri != null && ri.activityInfo != null) {
+                    dialerPkg = ri.activityInfo.packageName;
+                }
+            } catch (Exception ignored) {
+            }
+            View phone = dockIcon(dialerPkg, "\uD83D\uDCDE", null);
+            phone.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    launch(new Intent(Intent.ACTION_DIAL));
+                }
+            });
+            full.addView(phone);
+
+            View spacer = new View(this);
+            spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            full.addView(spacer);
+
+            TextView home = new TextView(this);
+            home.setText("\u2302");
+            home.setTextColor(Color.WHITE);
+            home.setTextSize(26);
+            home.setGravity(Gravity.CENTER);
+            home.setBackground(roundedBg(Color.argb(235, 10, 132, 255), 14));
+            LinearLayout.LayoutParams homeLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            homeLp.topMargin = dp(6);
+            homeLp.bottomMargin = dp(6);
+            home.setLayoutParams(homeLp);
+            home.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    bringPanelToFront();
+                }
+            });
+            full.addView(home);
+
+            final TextView handle = new TextView(this);
+            handle.setText("\u203A");
+            handle.setTextColor(Color.WHITE);
+            handle.setTextSize(22);
+            handle.setGravity(Gravity.CENTER);
+            handle.setVisibility(View.GONE);
+
+            TextView collapse = new TextView(this);
+            collapse.setText("\u2039");
+            collapse.setTextColor(Color.rgb(147, 162, 184));
+            collapse.setTextSize(22);
+            collapse.setGravity(Gravity.CENTER);
+            collapse.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(40)));
+            collapse.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    full.setVisibility(View.GONE);
+                    handle.setVisibility(View.VISIBLE);
+                    overlayParams.width = dp(24);
+                    try {
+                        windowManager.updateViewLayout(overlayButton, overlayParams);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+            full.addView(collapse);
+
+            handle.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    handle.setVisibility(View.GONE);
+                    full.setVisibility(View.VISIBLE);
+                    overlayParams.width = dp(68);
+                    try {
+                        windowManager.updateViewLayout(overlayButton, overlayParams);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+
+            dock.addView(full, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT));
+            dock.addView(handle, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT));
 
             int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     : WindowManager.LayoutParams.TYPE_PHONE;
             overlayParams = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    dp(68),
+                    WindowManager.LayoutParams.MATCH_PARENT,
                     type,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             overlayParams.gravity = Gravity.TOP | Gravity.START;
-            overlayParams.x = 24;
-            overlayParams.y = 140;
+            overlayParams.x = 0;
+            overlayParams.y = 0;
 
-            btn.setOnTouchListener(new View.OnTouchListener() {
-                private int startX, startY;
-                private float touchX, touchY;
-                private boolean moved;
-
-                @Override
-                public boolean onTouch(View v, MotionEvent e) {
-                    switch (e.getAction()) {
-                        case MotionEvent.ACTION_DOWN:
-                            startX = overlayParams.x;
-                            startY = overlayParams.y;
-                            touchX = e.getRawX();
-                            touchY = e.getRawY();
-                            moved = false;
-                            return true;
-                        case MotionEvent.ACTION_MOVE:
-                            int dx = (int) (e.getRawX() - touchX);
-                            int dy = (int) (e.getRawY() - touchY);
-                            if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
-                                moved = true;
-                            }
-                            overlayParams.x = startX + dx;
-                            overlayParams.y = startY + dy;
-                            try {
-                                windowManager.updateViewLayout(overlayButton, overlayParams);
-                            } catch (Exception ignored) {
-                            }
-                            return true;
-                        case MotionEvent.ACTION_UP:
-                            if (!moved) {
-                                bringPanelToFront();
-                            }
-                            return true;
-                        default:
-                            return false;
-                    }
-                }
-            });
-
-            overlayButton = btn;
-            windowManager.addView(btn, overlayParams);
+            overlayButton = dock;
+            windowManager.addView(dock, overlayParams);
+            updateDockClock();
+            handler.removeCallbacks(dockClock);
+            handler.postDelayed(dockClock, 20000);
         } catch (Exception ignored) {
             overlayButton = null;
         }
     }
 
     private void hideOverlayButton() {
+        handler.removeCallbacks(dockClock);
         try {
             if (overlayButton != null) {
                 windowManager.removeView(overlayButton);
@@ -479,6 +652,8 @@ public class MainActivity extends Activity implements LocationListener {
         } catch (Exception ignored) {
         }
         overlayButton = null;
+        dockTime = null;
+        dockBatt = null;
     }
 
     private void bringPanelToFront() {

@@ -71,7 +71,7 @@ a { color: inherit; text-decoration: none; }
 /* Una pantalla: columna de información + zona de destino y apps */
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 39fr) minmax(0, 61fr);
+  grid-template-columns: 72px minmax(0, 39fr) minmax(0, 61fr);
   gap: 10px;
   height: 100%;
   max-width: 1400px;
@@ -109,7 +109,7 @@ a { color: inherit; text-decoration: none; }
 .speed-val {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: min(25vh, 20vw);
+  font-size: min(23vh, 16vw);
   line-height: 0.95;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -282,6 +282,29 @@ a { color: inherit; text-decoration: none; }
   .add input:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
 }
 
+/* Barra lateral tipo CarPlay, gemela de la flotante sobre otras apps */
+.dock {
+  background: #0d1420; color: #fff; border-radius: 18px;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 14px 8px 10px; gap: 4px; min-height: 0;
+}
+.dock-time { font-family: var(--font-display); font-weight: 700; font-size: 17px; line-height: 1.1; }
+.dock-batt { color: #93a2b8; font-size: 11px; font-weight: 600; margin-bottom: 10px; }
+.dock-btn {
+  width: 52px; height: 52px; flex: 0 0 auto; border: 0; cursor: pointer;
+  border-radius: 15px; background: rgba(255,255,255,0.12);
+  display: grid; place-items: center; font-size: 25px; padding: 5px;
+}
+.dock-btn:active { transform: scale(0.95); background: rgba(255,255,255,0.22); }
+.dock-btn img { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; display: block; }
+.dock-spacer { flex: 1; min-height: 8px; }
+.dock-apps { background: rgba(255,255,255,0.2); color: #fff; font-size: 22px; font-weight: 700; }
+@media (orientation: portrait) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .dock { flex-direction: row; padding: 8px 12px; }
+  .dock-batt { margin: 0 6px 0 0; }
+  .dock-btn { width: 46px; height: 46px; }
+}
 .drawer { position: fixed; inset: 0; z-index: 50; background: var(--bg); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .drawer[hidden] { display: none; }
 .drawer-head { display: flex; gap: 10px; align-items: center; }
@@ -326,6 +349,16 @@ a { color: inherit; text-decoration: none; }
 </head>
 <body>
 <main class="app">
+  <aside class="dock" aria-label="Barra lateral">
+    <div class="dock-time" id="dock-time">--:--</div>
+    <div class="dock-batt" id="dock-batt">--%</div>
+    <button class="dock-btn" type="button" data-dock-pkg="com.google.android.apps.maps" data-dock-url="https://www.google.com/maps" aria-label="Mapas"><span>🗺️</span></button>
+    <button class="dock-btn" type="button" data-dock-pkg="com.spotify.music" data-dock-url="https://open.spotify.com" aria-label="Spotify"><span>🎵</span></button>
+    <button class="dock-btn" type="button" data-dock-pkg="com.whatsapp" data-dock-url="https://web.whatsapp.com" aria-label="WhatsApp"><span>💬</span></button>
+    <button class="dock-btn" type="button" id="dock-dial" aria-label="Teléfono"><span>📞</span></button>
+    <div class="dock-spacer"></div>
+    <button class="dock-btn dock-apps" type="button" id="dock-apps" aria-label="Todas las aplicaciones">▦</button>
+  </aside>
   <div class="col col-info">
     <section class="panel speed-panel native-only" aria-label="Velocidad" hidden>
       <div>
@@ -537,7 +570,8 @@ a { color: inherit; text-decoration: none; }
   var overlayChip = $("overlay-chip");
   window.onOverlayState = function (granted) {
     if (!overlayChip) return;
-    overlayChip.textContent = granted ? "Flotante ✓" : "Flotante";
+    overlayChip.textContent = granted ? "Barra ✓" : "Barra";
+    overlayChip.title = granted ? "Barra lateral sobre otras apps activa" : "Activar barra lateral sobre otras apps";
     overlayChip.setAttribute("aria-pressed", String(!!granted));
   };
   if (overlayChip) overlayChip.addEventListener("click", function () {
@@ -638,6 +672,7 @@ a { color: inherit; text-decoration: none; }
     drawer.hidden = false;
   }
   $("apps-chip").addEventListener("click", function () { openDrawer(null); });
+  $("dock-apps").addEventListener("click", function () { openDrawer(null); });
   $("drawer-close").addEventListener("click", function () { drawer.hidden = true; pickSlot = null; });
 
   /* Gestos tipo Nova: deslizar hacia arriba abre el cajón, hacia abajo lo cierra.
@@ -1297,6 +1332,7 @@ a { color: inherit; text-decoration: none; }
   };
   window.onBattery = function (level, charging) {
     $("stat-batt").innerHTML = level + " <small>%" + (charging ? " cargando" : "") + "</small>";
+    $("dock-batt").textContent = level + "%" + (charging ? " ⚡" : "");
   };
   window.onGpsState = function (msg) {
     $("speed").textContent = "--";
@@ -1311,6 +1347,7 @@ a { color: inherit; text-decoration: none; }
     var m = String(d.getMinutes()).padStart(2, "0");
     $("time").innerHTML = h + ":" + m + "<small>" + (d.getHours() < 12 ? "a. m." : "p. m.") + "</small>";
     $("date").textContent = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
+    $("dock-time").textContent = h + ":" + m;
   }
   tick();
   setInterval(tick, 1000);
@@ -1443,6 +1480,21 @@ a { color: inherit; text-decoration: none; }
     });
   });
   $("dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
+  /* Barra lateral: iconos reales de cada app y acceso directo */
+  Array.prototype.forEach.call(document.querySelectorAll("[data-dock-pkg]"), function (b) {
+    var pkg = b.getAttribute("data-dock-pkg"), url = b.getAttribute("data-dock-url");
+    if (native && window.Android.getAppIcon) {
+      try {
+        var icon = window.Android.getAppIcon(pkg);
+        if (icon) b.innerHTML = '<img alt="" src="data:image/png;base64,' + icon + '">';
+      } catch (e) {}
+    }
+    b.addEventListener("click", function () {
+      if (native) window.Android.openApp(pkg, url);
+      else window.open(url, "_blank");
+    });
+  });
+  $("dock-dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
 
   /* Saved places, kept in this device's storage; the add form hides behind the + button */
   var KEY = "panelmoto.places", places = [];
