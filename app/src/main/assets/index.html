@@ -2,10 +2,14 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Panel Moto</title>
 <style>
-/* Layout: two columns on a landscape phone (speed, clock, trip | destination, apps), one column in portrait. */
+/*
+  Panel tipo CarPlay, pensado primero para el teléfono en horizontal:
+  todo cabe en una sola pantalla, sin desplazamiento y sin recortes.
+  En vertical se apila y sí permite desplazar.
+*/
 :root {
   --bg: #eef1f6;
   --surface: #ffffff;
@@ -22,185 +26,254 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b0f17;
-    --surface: #141b27;
-    --surface-2: #1d2636;
+    --bg: #05080e;
+    --surface: #121926;
+    --surface-2: #1b2436;
     --fg: #f2f5fa;
-    --muted: #9aa7bb;
+    --muted: #93a2b8;
     --accent: #5aa2ff;
     --accent-fg: #04101f;
-    --line: #263145;
+    --line: #232f45;
     --warn: #f5b04c;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0b0f17;
-  --surface: #141b27;
-  --surface-2: #1d2636;
+  --bg: #05080e;
+  --surface: #121926;
+  --surface-2: #1b2436;
   --fg: #f2f5fa;
-  --muted: #9aa7bb;
+  --muted: #93a2b8;
   --accent: #5aa2ff;
   --accent-fg: #04101f;
-  --line: #263145;
+  --line: #232f45;
   --warn: #f5b04c;
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html, body { min-height: 100%; }
+html, body { height: 100%; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-body);
   font-size: 16px;
-  line-height: 1.4;
-  padding: 14px 16px;
+  line-height: 1.35;
+  padding: 10px;
+  overflow: hidden;
 }
 button, input { font: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.app { display: grid; gap: 14px; max-width: 1100px; margin: 0 auto; }
-@media (min-width: 760px) {
-  .app { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+/* Una pantalla: columna de información + zona de destino y apps */
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 34fr) minmax(0, 66fr);
+  gap: 10px;
+  height: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
 }
-.col { display: grid; gap: 14px; min-width: 0; }
+.col { display: grid; gap: 10px; min-width: 0; min-height: 0; }
+.col-info { grid-template-rows: minmax(0, 1.35fr) auto auto; }
+.col-main { grid-template-rows: auto minmax(0, 1fr); }
 
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 18px;
+  border-radius: 18px;
+  padding: 12px 16px;
   min-width: 0;
+  min-height: 0;
 }
 .label {
-  margin: 0 0 10px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-/* Speed */
-.speed-row { display: flex; align-items: baseline; gap: 10px; }
+/* Velocidad: el número manda, dimensionado por alto de pantalla */
+.speed-panel { display: grid; align-content: center; }
+.speed-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .speed-val {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(76px, 22vw, 150px);
-  line-height: 1;
+  font-size: min(30vh, 34vw);
+  line-height: 0.95;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
-.speed-unit { font-size: 22px; font-weight: 600; color: var(--muted); }
-.gps { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
-.gps.warn { color: var(--warn); }
+.speed-unit { font-size: 18px; font-weight: 600; color: var(--muted); }
+.gps { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.gps.warn { color: var(--warn); font-weight: 600; }
 
-/* Clock */
-.clock { display: grid; gap: 4px; }
+/* Reloj compacto */
+.clock { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .time {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(52px, 14vw, 96px);
+  font-size: min(11vh, 15vw);
   line-height: 1;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.time small { font-size: 0.32em; font-weight: 500; margin-left: 6px; color: var(--muted); letter-spacing: 0; }
-.date { color: var(--muted); font-size: 18px; text-transform: capitalize; }
-.toggles { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.time small { font-size: 0.34em; font-weight: 500; margin-left: 5px; color: var(--muted); }
+.date { color: var(--muted); font-size: 13px; text-transform: capitalize; margin-top: 2px; }
+.toggles { display: flex; flex-direction: column; gap: 8px; }
 .chip {
-  min-height: 48px;
-  padding: 0 16px;
+  min-height: 40px;
+  padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface-2);
-  font-weight: 500;
+  font-weight: 600;
+  font-size: 14px;
   cursor: pointer;
+  white-space: nowrap;
 }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.hint { margin: 10px 0 0; font-size: 13px; color: var(--warn); }
+.hint { margin: 8px 0 0; font-size: 13px; color: var(--warn); }
 
-/* Trip timer */
+/* Cronómetro de viaje */
+.trip-panel { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .trip-time {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(40px, 11vw, 64px);
+  font-size: min(9vh, 12vw);
   font-variant-numeric: tabular-nums;
-  line-height: 1.05;
+  line-height: 1;
 }
-.row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.row { display: flex; gap: 8px; }
 .btn {
-  min-height: 56px;
-  padding: 0 22px;
-  border-radius: 16px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--surface-2);
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
 }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn:active, .chip:active { filter: brightness(1.15); }
 
-/* Destination */
-.dest { display: flex; gap: 10px; flex-wrap: wrap; }
+/* Destino: barra compacta, sin que nada se salga por la derecha */
+.dest-panel { padding: 10px 12px; }
+.dest { display: flex; gap: 8px; }
 .dest input {
-  flex: 1 1 200px;
-  min-width: 0;
-  min-height: 56px;
-  padding: 0 16px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  font-size: 18px;
-}
-.dest input::placeholder { color: var(--muted); }
-.places { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.place { display: inline-flex; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); overflow: hidden; }
-.place a { min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; font-weight: 600; }
-.place button { min-width: 44px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
-.empty { margin: 0; color: var(--muted); font-size: 14px; }
-.add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px; margin-top: 12px; }
-.add input {
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 17px;
+}
+.dest input::placeholder { color: var(--muted); }
+.dest .btn { flex: 0 0 auto; }
+.places-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.places {
+  display: flex;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.places::-webkit-scrollbar { display: none; }
+.place { display: inline-flex; flex: 0 0 auto; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); overflow: hidden; }
+.place a { min-height: 40px; padding: 0 6px 0 14px; display: inline-flex; align-items: center; font-weight: 700; }
+.place button { min-width: 36px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 16px; }
+.empty { margin: 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.add-toggle {
+  flex: 0 0 auto;
+  width: 40px; height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+}
+.add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px; margin-top: 8px; }
+.add input {
+  min-width: 0;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--bg);
 }
-.add button { min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; cursor: pointer; }
-@media (max-width: 480px) { .add { grid-template-columns: 1fr 1fr; } .add input:nth-child(2) { grid-column: 1 / -1; grid-row: 1; } }
+.add button { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 700; cursor: pointer; }
 
-/* App tiles */
-.apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+/* Apps estilo CarPlay: cuadrícula 4 x 2 que llena el espacio restante */
+.apps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+}
 .tile {
-  min-height: 112px;
-  border-radius: 20px;
+  min-height: 0;
+  border-radius: 18px;
   border: 1px solid var(--line);
   background: var(--surface);
   display: grid;
   place-items: center;
   align-content: center;
-  gap: 8px;
-  padding: 12px;
-  font-weight: 600;
+  gap: 6px;
+  padding: 8px 4px;
+  font-weight: 700;
+  font-size: 15px;
   text-align: center;
   cursor: pointer;
+  overflow: hidden;
 }
-.tile:active { background: var(--surface-2); }
-.tile svg { width: 36px; height: 36px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tile:active { background: var(--surface-2); transform: scale(0.98); }
+.tile .icon {
+  width: min(9vh, 52px);
+  height: min(9vh, 52px);
+  border-radius: 26%;
+  display: grid;
+  place-items: center;
+  background: var(--tile, var(--accent));
+}
+.tile svg { width: 62%; height: 62%; fill: none; stroke: #ffffff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Vertical: se apila y permite desplazar, como antes */
+@media (orientation: portrait) {
+  body { overflow: auto; }
+  .app { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .col-info, .col-main { grid-template-rows: none; }
+  .speed-val { font-size: 34vw; }
+  .time { font-size: 17vw; }
+  .trip-time { font-size: 13vw; }
+  .apps { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 104px; }
+  .tile .icon { width: 46px; height: 46px; }
+  .add { grid-template-columns: 1fr 1fr; }
+  .add input:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+}
 </style>
 </head>
 <body>
 <main class="app">
-  <div class="col">
-    <section class="panel native-only" aria-label="Velocidad" hidden>
+  <div class="col col-info">
+    <section class="panel speed-panel native-only" aria-label="Velocidad" hidden>
       <p class="label">Velocidad</p>
       <div class="speed-row">
         <span class="speed-val" id="speed">--</span>
@@ -210,18 +283,22 @@ a { color: inherit; text-decoration: none; }
     </section>
 
     <section class="panel clock" aria-label="Hora">
-      <div class="time" id="time">--:--</div>
-      <div class="date" id="date"></div>
+      <div>
+        <div class="time" id="time">--:--</div>
+        <div class="date" id="date"></div>
+      </div>
       <div class="toggles">
         <button class="chip web-only" id="wake" type="button" aria-pressed="false">Pantalla encendida</button>
         <button class="chip" id="theme" type="button" aria-pressed="false">Modo noche</button>
       </div>
-      <p class="hint" id="wake-hint" hidden>Este navegador no permitió mantener la pantalla encendida. Actívalo en los ajustes del móvil: Pantalla &gt; Tiempo de espera.</p>
     </section>
+    <p class="hint web-only" id="wake-hint" hidden>Este navegador no permitió mantener la pantalla encendida. Actívalo en los ajustes del móvil: Pantalla &gt; Tiempo de espera.</p>
 
-    <section class="panel" aria-label="Cronómetro de viaje">
-      <p class="label">Viaje</p>
-      <div class="trip-time" id="trip">00:00:00</div>
+    <section class="panel trip-panel" aria-label="Cronómetro de viaje">
+      <div>
+        <p class="label">Viaje</p>
+        <div class="trip-time" id="trip">00:00:00</div>
+      </div>
       <div class="row">
         <button class="btn primary" id="trip-toggle" type="button">Iniciar</button>
         <button class="btn" id="trip-reset" type="button">Reiniciar</button>
@@ -229,15 +306,17 @@ a { color: inherit; text-decoration: none; }
     </section>
   </div>
 
-  <div class="col">
-    <section class="panel" aria-label="Destino">
-      <p class="label">A dónde vamos</p>
+  <div class="col col-main">
+    <section class="panel dest-panel" aria-label="Destino">
       <form class="dest" id="dest-form">
-        <input id="dest" type="text" placeholder="Dirección o lugar" autocomplete="off" aria-label="Destino">
+        <input id="dest" type="text" placeholder="¿A dónde vamos?" autocomplete="off" aria-label="Destino">
         <a class="btn primary" id="go" href="https://www.google.com/maps" target="_blank" rel="noopener">Navegar</a>
       </form>
-      <div class="places" id="places"></div>
-      <form class="add" id="add-form">
+      <div class="places-row">
+        <div class="places" id="places"></div>
+        <button class="add-toggle" id="add-toggle" type="button" aria-label="Guardar un lugar" aria-expanded="false">+</button>
+      </div>
+      <form class="add" id="add-form" hidden>
         <input id="place-name" type="text" placeholder="Nombre" aria-label="Nombre del lugar" maxlength="20">
         <input id="place-addr" type="text" placeholder="Dirección" aria-label="Dirección del lugar">
         <button type="submit">Guardar</button>
@@ -245,33 +324,37 @@ a { color: inherit; text-decoration: none; }
     </section>
 
     <nav class="apps" aria-label="Aplicaciones">
-      <a class="tile" data-pkg="com.google.android.apps.maps" href="https://www.google.com/maps" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
-        Mapas
+      <a class="tile" data-pkg="com.google.android.apps.maps" href="https://www.google.com/maps" target="_blank" rel="noopener" style="--tile:#1a73e8">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>
+        <span>Mapas</span>
       </a>
-      <a class="tile" data-pkg="com.waze" href="https://www.waze.com/live-map" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 1 1 14 5l2 2-4-.5A8 8 0 0 1 4 13z"/><circle cx="9.5" cy="11" r=".6"/><circle cx="14.5" cy="11" r=".6"/><path d="M9.5 14.5c1.5 1.2 3.5 1.2 5 0"/></svg>
-        Waze
+      <a class="tile" data-pkg="com.waze" href="https://www.waze.com/live-map" target="_blank" rel="noopener" style="--tile:#05c8f7">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 1 1 14 5l2 2-4-.5A8 8 0 0 1 4 13z"/><circle cx="9.5" cy="11" r=".6"/><circle cx="14.5" cy="11" r=".6"/><path d="M9.5 14.5c1.5 1.2 3.5 1.2 5 0"/></svg></span>
+        <span>Waze</span>
       </a>
-      <a class="tile" data-pkg="com.spotify.music" href="https://open.spotify.com" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.6-.8 5.3-.5 7.5.8M8.5 15.4c2-.5 4-.3 5.7.6"/></svg>
-        Spotify
+      <a class="tile" data-pkg="com.spotify.music" href="https://open.spotify.com" target="_blank" rel="noopener" style="--tile:#1db954">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.6-.8 5.3-.5 7.5.8M8.5 15.4c2-.5 4-.3 5.7.6"/></svg></span>
+        <span>Spotify</span>
       </a>
-      <a class="tile" data-pkg="com.google.android.apps.youtube.music" href="https://music.youtube.com" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/></svg>
-        YouTube Music
+      <a class="tile" data-pkg="com.google.android.apps.youtube.music" href="https://music.youtube.com" target="_blank" rel="noopener" style="--tile:#ff0033">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/></svg></span>
+        <span>YouTube Music</span>
       </a>
-      <a class="tile" data-pkg="com.google.android.apps.podcasts" href="https://podcasts.google.com" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>
-        Podcasts
+      <a class="tile" data-pkg="com.google.android.apps.podcasts" href="https://podcasts.google.com" target="_blank" rel="noopener" style="--tile:#7c4dff">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></span>
+        <span>Podcasts</span>
       </a>
-      <a class="tile native-only" data-pkg="com.whatsapp" href="https://web.whatsapp.com" target="_blank" rel="noopener" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4A8 8 0 1 1 8 18.8z"/><path d="M9 9c0 3 3 6 6 6l1-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/></svg>
-        WhatsApp
+      <a class="tile native-only" data-pkg="com.whatsapp" href="https://web.whatsapp.com" target="_blank" rel="noopener" hidden style="--tile:#25d366">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4A8 8 0 1 1 8 18.8z"/><path d="M9 9c0 3 3 6 6 6l1-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/></svg></span>
+        <span>WhatsApp</span>
       </a>
-      <button class="tile native-only" id="dial" type="button" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>
-        Teléfono
+      <button class="tile native-only" id="dial" type="button" hidden style="--tile:#34c759">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg></span>
+        <span>Teléfono</span>
+      </button>
+      <button class="tile" id="theme-tile" type="button" style="--tile:#5e5ce6">
+        <span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z"/></svg></span>
+        <span id="theme-tile-label">Modo día</span>
       </button>
     </nav>
   </div>
@@ -319,19 +402,25 @@ a { color: inherit; text-decoration: none; }
   tick();
   setInterval(tick, 1000);
 
-  /* Theme toggle (follows the system until pressed) */
-  var themeBtn = $("theme");
-  themeBtn.addEventListener("click", function () {
-    var darkNow = root.getAttribute("data-theme") === "dark" ||
+  /* Theme toggle (follows the system until pressed); chip and tile stay in sync */
+  var themeBtn = $("theme"), themeTile = $("theme-tile"), themeTileLabel = $("theme-tile-label");
+  function isDark() {
+    return root.getAttribute("data-theme") === "dark" ||
       (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    root.setAttribute("data-theme", darkNow ? "light" : "dark");
-    themeBtn.setAttribute("aria-pressed", String(!darkNow));
-    themeBtn.textContent = darkNow ? "Modo noche" : "Modo día";
-  });
-  if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-    themeBtn.setAttribute("aria-pressed", "true");
-    themeBtn.textContent = "Modo día";
   }
+  function paintTheme() {
+    var dark = isDark();
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "Modo día" : "Modo noche";
+    themeTileLabel.textContent = dark ? "Modo día" : "Modo noche";
+  }
+  function toggleTheme() {
+    root.setAttribute("data-theme", isDark() ? "light" : "dark");
+    paintTheme();
+  }
+  themeBtn.addEventListener("click", toggleTheme);
+  themeTile.addEventListener("click", toggleTheme);
+  paintTheme();
 
   /* Screen wake lock for the browser version (the app keeps the screen on by itself) */
   var lock = null, wantLock = false, wakeBtn = $("wake"), wakeHint = $("wake-hint");
@@ -400,7 +489,7 @@ a { color: inherit; text-decoration: none; }
   });
   $("dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
 
-  /* Saved places, kept in this device's storage */
+  /* Saved places, kept in this device's storage; the add form hides behind the + button */
   var KEY = "panelmoto.places", places = [];
   try { places = JSON.parse(localStorage.getItem(KEY) || "[]"); if (!Array.isArray(places)) places = []; } catch (e) { places = []; }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch (e) {} }
@@ -410,7 +499,7 @@ a { color: inherit; text-decoration: none; }
     if (!places.length) {
       var p = document.createElement("p");
       p.className = "empty";
-      p.textContent = "Guarda lugares como Casa o Trabajo para salir con un toque.";
+      p.textContent = "Guarda lugares como Casa o Trabajo con el botón +";
       box.appendChild(p);
       return;
     }
@@ -430,13 +519,24 @@ a { color: inherit; text-decoration: none; }
       wrap.appendChild(a); wrap.appendChild(x); box.appendChild(wrap);
     });
   }
-  $("add-form").addEventListener("submit", function (e) {
+  var addToggle = $("add-toggle"), addForm = $("add-form");
+  addToggle.addEventListener("click", function () {
+    var open = addForm.hidden;
+    addForm.hidden = !open;
+    addToggle.textContent = open ? "×" : "+";
+    addToggle.setAttribute("aria-expanded", String(open));
+    if (open) $("place-name").focus();
+  });
+  addForm.addEventListener("submit", function (e) {
     e.preventDefault();
     var n = $("place-name").value.trim(), a = $("place-addr").value.trim();
     if (!n || !a) return;
     places.push({ name: n, addr: a });
     save(); renderPlaces();
     $("place-name").value = ""; $("place-addr").value = "";
+    addForm.hidden = true;
+    addToggle.textContent = "+";
+    addToggle.setAttribute("aria-expanded", "false");
   });
   renderPlaces();
 })();
