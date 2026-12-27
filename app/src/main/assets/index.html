@@ -84,7 +84,7 @@ a { color: inherit; text-decoration: none; }
 }
 .col { display: grid; gap: 10px; min-width: 0; min-height: 0; }
 .col-info { grid-template-rows: minmax(0, 1.35fr) auto auto; }
-.col-main { grid-template-rows: auto minmax(0, 1fr); }
+.col-main { grid-template-rows: auto minmax(0, 1fr) auto; }
 
 .panel {
   overflow: hidden;
@@ -120,6 +120,27 @@ a { color: inherit; text-decoration: none; }
   font-variant-numeric: tabular-nums;
 }
 .speed-unit { font-size: 18px; font-weight: 600; color: var(--muted); }
+.gauge { position: relative; width: min(30vh, 168px); height: min(30vh, 168px); margin: 2px auto 0; }
+.gauge svg { width: 100%; height: 100%; transform: rotate(135deg); }
+.gauge .track { fill: none; stroke: var(--surface-2); stroke-width: 9; stroke-linecap: round;
+  stroke-dasharray: 212 283; }
+.gauge .arc { fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round;
+  stroke-dasharray: 0 283; transition: stroke-dasharray 0.35s ease, stroke 0.4s ease; }
+.gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; }
+.gauge .speed-val { font-size: min(11vh, 58px); }
+.gauge .speed-unit { font-size: 13px; margin-top: 2px; }
+.music-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; min-height: 58px; }
+.music-icon { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 12px; display: grid;
+  place-items: center; background: var(--surface-2); font-size: 20px; overflow: hidden; }
+.music-icon img { width: 100%; height: 100%; object-fit: cover; }
+.music-text { flex: 1; min-width: 0; }
+.music-title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-artist { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-btn { width: 46px; height: 46px; flex: 0 0 auto; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--surface-2); color: var(--fg); font-size: 18px; display: grid; place-items: center; }
+.music-btn.main { width: 54px; height: 54px; background: var(--accent); color: var(--accent-fg); font-size: 21px; }
+.music-btn:active { transform: scale(0.94); }
 .speed-val.no-signal { font-size: min(13vh, 9vw); color: var(--muted); }
 .speed-val { transition: color 0.4s ease; }
 .gps { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
@@ -426,10 +447,15 @@ a { color: inherit; text-decoration: none; }
   <div class="col col-info">
     <section class="panel speed-panel native-only" aria-label="Velocidad" hidden>
       <div>
-        <p class="label">Velocidad</p>
-        <div class="speed-row">
-          <span class="speed-val no-signal" id="speed">--</span>
-          <span class="speed-unit">km/h</span>
+        <div class="gauge" aria-label="Velocímetro">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="track" cx="50" cy="50" r="45"></circle>
+            <circle class="arc" id="gauge-arc" cx="50" cy="50" r="45"></circle>
+          </svg>
+          <div class="gauge-center">
+            <span class="speed-val no-signal" id="speed">--</span>
+            <span class="speed-unit">km/h</span>
+          </div>
         </div>
         <p class="gps" id="gps">Esperando señal GPS</p>
       </div>
@@ -524,6 +550,17 @@ a { color: inherit; text-decoration: none; }
         <span id="theme-tile-label">Modo día</span>
       </button>
     </nav>
+
+    <section class="panel music-bar native-only" aria-label="Música" hidden>
+      <div class="music-icon" id="music-icon">🎵</div>
+      <div class="music-text">
+        <div class="music-title" id="music-title">Sin música</div>
+        <div class="music-artist" id="music-artist">Toca ▶ o abre tu app de música</div>
+      </div>
+      <button class="music-btn" type="button" id="music-prev" aria-label="Anterior">⏮</button>
+      <button class="music-btn main" type="button" id="music-play" aria-label="Reproducir o pausar">▶</button>
+      <button class="music-btn" type="button" id="music-next" aria-label="Siguiente">⏭</button>
+    </section>
   </div>
 </main>
 
@@ -1495,13 +1532,22 @@ a { color: inherit; text-decoration: none; }
       $("speed").textContent = "--";
       $("speed").className = "speed-val no-signal";
       $("speed").style.color = "";
+      var arcOff = $("gauge-arc");
+      if (arcOff) arcOff.style.strokeDasharray = "0 283";
       gps.textContent = "Sin señal GPS";
       gps.className = "gps warn";
     } else {
       $("speed").textContent = String(Math.round(kmh));
       $("speed").className = "speed-val";
-      $("speed").style.color = kmh >= 80 ? "#dc2626" : kmh >= 60 ? "#d97706"
+      var speedColor = kmh >= 80 ? "#dc2626" : kmh >= 60 ? "#d97706"
         : kmh >= 40 ? "#16a34a" : "";
+      $("speed").style.color = speedColor;
+      var arc = $("gauge-arc");
+      if (arc) {
+        var frac = Math.max(0, Math.min(1, kmh / 120));
+        arc.style.strokeDasharray = (212 * frac).toFixed(1) + " 283";
+        arc.style.stroke = speedColor || "";
+      }
       var heading = "";
       if (typeof bearing === "number" && bearing >= 0 && kmh > 5) {
         heading = " · " + CARDINALS[Math.round(bearing / 45) % 8] + " " + Math.round(bearing) + "°";
@@ -1537,6 +1583,55 @@ a { color: inherit; text-decoration: none; }
     }
     paintStats();
   };
+  /* Widget de musica: controles y cancion actual */
+  (function () {
+    if (!native) return;
+    var titleEl = $("music-title"), artistEl = $("music-artist"),
+        playEl = $("music-play"), iconEl = $("music-icon");
+    if (!titleEl) return;
+    var lastPkg = "";
+    function control(action) {
+      try { Android.musicControl(action); } catch (e) {}
+      setTimeout(paintMusic, 450);
+    }
+    $("music-prev").addEventListener("click", function () { control("prev"); });
+    $("music-next").addEventListener("click", function () { control("next"); });
+    playEl.addEventListener("click", function () { control("play"); });
+    titleEl.addEventListener("click", function () {
+      try {
+        var info = JSON.parse(Android.getMusicInfo());
+        if (!info.access) Android.openMusicAccess();
+      } catch (e) {}
+    });
+    function paintMusic() {
+      var info = {};
+      try { info = JSON.parse(Android.getMusicInfo()); } catch (e) {}
+      if (info.title) {
+        titleEl.textContent = info.title;
+        artistEl.textContent = info.artist || "";
+        playEl.textContent = info.playing ? "⏸" : "▶";
+        if (info.pkg && info.pkg !== lastPkg) {
+          lastPkg = info.pkg;
+          try {
+            var icon = Android.getAppIcon(info.pkg);
+            iconEl.innerHTML = icon
+              ? '<img alt="" src="data:image/png;base64,' + icon + '">' : "🎵";
+          } catch (e) {}
+        }
+      } else if (!info.access) {
+        titleEl.textContent = "Música";
+        artistEl.textContent = "Toca aquí para ver la canción en el panel";
+        playEl.textContent = "▶";
+      } else {
+        titleEl.textContent = "Sin música";
+        artistEl.textContent = "Toca ▶ o abre tu app de música";
+        playEl.textContent = "▶";
+      }
+    }
+    paintMusic();
+    setInterval(paintMusic, 2000);
+  })();
+
   window.onBattery = function (level, charging) {
     $("stat-batt").innerHTML = level + " <small>%" + (charging ? " cargando" : "") + "</small>";
     $("dock-batt").textContent = level + "%" + (charging ? " ⚡" : "");
