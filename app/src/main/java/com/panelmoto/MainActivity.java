@@ -71,7 +71,7 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean hasSmoothed = false;
     private WindowManager windowManager;
     private View overlayButton;
-    private TextView dockTime;
+    private TextView dockSpeed;
     private TextView dockBatt;
     private float dockScale = 1f;
     private WindowManager.LayoutParams overlayParams;
@@ -80,6 +80,9 @@ public class MainActivity extends Activity implements LocationListener {
         @Override
         public void run() {
             if (listening && System.currentTimeMillis() - lastFix > STALE_MS) {
+                if (dockSpeed != null) {
+                    dockSpeed.setText("--");
+                }
                 js("window.onSpeed && window.onSpeed(null)");
             }
             handler.postDelayed(this, 2000);
@@ -191,7 +194,9 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onPause() {
         handler.removeCallbacks(batteryCheck);
-        stopLocation();
+        if (!canDrawOverlays()) {
+            stopLocation();
+        }
         web.onPause();
         super.onPause();
     }
@@ -306,6 +311,9 @@ public class MainActivity extends Activity implements LocationListener {
             smoothedKmh = smoothedKmh * 0.55f + rawKmh * 0.45f;
         }
         float kmh = smoothedKmh < 2f ? 0f : smoothedKmh;
+        if (dockSpeed != null) {
+            dockSpeed.setText(String.valueOf(Math.round(kmh)));
+        }
 
         // Distancia acumulada: solo en movimiento claro, con buena precisión
         // y sin saltos imposibles del GPS.
@@ -442,10 +450,6 @@ public class MainActivity extends Activity implements LocationListener {
     };
 
     private void updateDockClock() {
-        if (dockTime != null) {
-            dockTime.setText(new java.text.SimpleDateFormat("h:mm", Locale.US)
-                    .format(new java.util.Date()));
-        }
         if (dockBatt != null) {
             try {
                 Intent b = registerReceiver(null,
@@ -563,12 +567,20 @@ public class MainActivity extends Activity implements LocationListener {
             full.setGravity(Gravity.CENTER_HORIZONTAL);
             full.setPadding(0, sdp(12), 0, sdp(12));
 
-            dockTime = new TextView(this);
-            dockTime.setTextColor(Color.WHITE);
-            dockTime.setTextSize(16 * dockScale);
-            dockTime.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            dockTime.setGravity(Gravity.CENTER);
-            full.addView(dockTime);
+            dockSpeed = new TextView(this);
+            dockSpeed.setTextColor(Color.WHITE);
+            dockSpeed.setTextSize(21 * dockScale);
+            dockSpeed.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            dockSpeed.setGravity(Gravity.CENTER);
+            dockSpeed.setText("--");
+            full.addView(dockSpeed);
+
+            TextView dockSpeedUnit = new TextView(this);
+            dockSpeedUnit.setTextColor(Color.rgb(147, 162, 184));
+            dockSpeedUnit.setTextSize(9 * dockScale);
+            dockSpeedUnit.setGravity(Gravity.CENTER);
+            dockSpeedUnit.setText("km/h");
+            full.addView(dockSpeedUnit);
 
             dockBatt = new TextView(this);
             dockBatt.setTextColor(Color.rgb(147, 162, 184));
@@ -682,14 +694,30 @@ public class MainActivity extends Activity implements LocationListener {
                     sdp(68),
                     WindowManager.LayoutParams.MATCH_PARENT,
                     type,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                overlayParams.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            }
             overlayParams.gravity = Gravity.TOP | Gravity.START;
             overlayParams.x = 0;
             overlayParams.y = 0;
 
             overlayButton = dock;
             windowManager.addView(dock, overlayParams);
+            try {
+                Intent svc = new Intent(this, PanelService.class);
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    startForegroundService(svc);
+                } else {
+                    startService(svc);
+                }
+            } catch (Exception ignored) {
+            }
+            startLocation();
             updateDockClock();
             handler.removeCallbacks(dockClock);
             handler.postDelayed(dockClock, 20000);
@@ -698,7 +726,16 @@ public class MainActivity extends Activity implements LocationListener {
         }
     }
 
+    private boolean canDrawOverlays() {
+        return android.os.Build.VERSION.SDK_INT < 23
+                || android.provider.Settings.canDrawOverlays(this);
+    }
+
     private void hideOverlayButton() {
+        try {
+            stopService(new Intent(this, PanelService.class));
+        } catch (Exception ignored) {
+        }
         handler.removeCallbacks(dockClock);
         try {
             if (overlayButton != null) {
@@ -707,7 +744,7 @@ public class MainActivity extends Activity implements LocationListener {
         } catch (Exception ignored) {
         }
         overlayButton = null;
-        dockTime = null;
+        dockSpeed = null;
         dockBatt = null;
     }
 
