@@ -262,6 +262,7 @@ a { color: inherit; text-decoration: none; }
   place-items: center;
   background: var(--tile, var(--accent));
 }
+.tile .icon img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
 .tile svg { width: 62%; height: 62%; fill: none; stroke: #ffffff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -464,7 +465,48 @@ a { color: inherit; text-decoration: none; }
   /* Cajón de apps del launcher */
   try {
   var drawer = $("drawer"), drawerGrid = $("drawer-grid"), drawerSearch = $("drawer-search");
-  var allApps = null;
+  var allApps = null, pickSlot = null;
+
+  /* Favoritos editables tipo Nova: mantener presionada una tarjeta para cambiarla */
+  var FAV_KEY = "panelmoto.favs.v1", favs = [];
+  try { favs = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); if (!Array.isArray(favs)) favs = []; } catch (e) { favs = []; }
+  var favTiles = Array.prototype.slice.call(document.querySelectorAll("a.tile[data-pkg]"));
+  function applyFav(i) {
+    var fav = favs[i], tile = favTiles[i];
+    if (!fav || !tile) return;
+    tile.setAttribute("data-pkg", fav.pkg);
+    tile.href = "#";
+    tile.style.setProperty("--tile", "transparent");
+    var iconBox = tile.querySelector(".icon");
+    iconBox.innerHTML = "";
+    var img = document.createElement("img");
+    img.alt = "";
+    try {
+      var icon = Android.getAppIcon(fav.pkg);
+      if (icon) img.src = "data:image/png;base64," + icon;
+    } catch (e) {}
+    iconBox.appendChild(img);
+    tile.querySelector("span:last-child").textContent = fav.name;
+  }
+  favTiles.forEach(function (tile, i) {
+    applyFav(i);
+    var pressTimer = null, longPressed = false;
+    tile.addEventListener("pointerdown", function () {
+      longPressed = false;
+      pressTimer = setTimeout(function () {
+        longPressed = true;
+        if (navigator.vibrate) navigator.vibrate(30);
+        openDrawer(i);
+      }, 550);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
+      tile.addEventListener(ev, function () { clearTimeout(pressTimer); });
+    });
+    tile.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    tile.addEventListener("click", function (e) {
+      if (longPressed) { e.preventDefault(); e.stopImmediatePropagation(); longPressed = false; }
+    }, true);
+  });
   function renderDrawer(filter) {
     drawerGrid.innerHTML = "";
     (allApps || []).forEach(function (app) {
@@ -484,7 +526,14 @@ a { color: inherit; text-decoration: none; }
       btn.appendChild(label);
       btn.addEventListener("click", function () {
         drawer.hidden = true;
-        Android.openApp(app.pkg, "");
+        if (pickSlot !== null) {
+          favs[pickSlot] = { pkg: app.pkg, name: app.name };
+          try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
+          applyFav(pickSlot);
+          pickSlot = null;
+        } else {
+          Android.openApp(app.pkg, "");
+        }
       });
       drawerGrid.appendChild(btn);
     });
@@ -492,14 +541,37 @@ a { color: inherit; text-decoration: none; }
       drawerGrid.innerHTML = '<p class="gps">Sin aplicaciones para mostrar</p>';
     }
   }
-  $("apps-chip").addEventListener("click", function () {
+  function openDrawer(slot) {
     if (!window.Android || !Android.getLaunchableApps) return;
+    pickSlot = (typeof slot === "number") ? slot : null;
     try { allApps = JSON.parse(Android.getLaunchableApps()); } catch (e) { allApps = []; }
     drawerSearch.value = "";
+    drawerSearch.placeholder = pickSlot !== null
+      ? "Elige la app para este favorito…" : "Buscar aplicación…";
     renderDrawer("");
     drawer.hidden = false;
-  });
-  $("drawer-close").addEventListener("click", function () { drawer.hidden = true; });
+  }
+  $("apps-chip").addEventListener("click", function () { openDrawer(null); });
+  $("drawer-close").addEventListener("click", function () { drawer.hidden = true; pickSlot = null; });
+
+  /* Gestos tipo Nova: deslizar hacia arriba abre el cajón, hacia abajo lo cierra */
+  var touchY = null, touchX = null;
+  document.addEventListener("touchstart", function (e) {
+    touchY = e.touches[0].clientY; touchX = e.touches[0].clientX;
+  }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    if (touchY === null) return;
+    var dy = e.changedTouches[0].clientY - touchY;
+    var dx = e.changedTouches[0].clientX - touchX;
+    touchY = null;
+    if (Math.abs(dy) < 70 || Math.abs(dy) < Math.abs(dx)) return;
+    var tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (dy < 0 && drawer.hidden) openDrawer(null);
+    else if (dy > 0 && !drawer.hidden && drawerGrid.scrollTop === 0) {
+      drawer.hidden = true; pickSlot = null;
+    }
+  }, { passive: true });
   drawerSearch.addEventListener("input", function () {
     renderDrawer(drawerSearch.value.trim().toLowerCase());
   });
