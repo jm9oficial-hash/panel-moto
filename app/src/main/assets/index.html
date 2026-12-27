@@ -577,13 +577,16 @@ a { color: inherit; text-decoration: none; }
   });
 
   /* Ser pantalla de inicio */
-  var homeChip = $("home-chip");
+  var homeChip = $("home-chip"), isHomeNow = false;
   window.onHomeState = function (isHome) {
-    homeChip.textContent = isHome ? "Inicio: Panel Moto" : "Ser inicio";
-    homeChip.setAttribute("aria-pressed", String(!!isHome));
+    isHomeNow = !!isHome;
+    homeChip.textContent = isHomeNow ? "Volver al original" : "Ser inicio";
+    homeChip.setAttribute("aria-pressed", String(isHomeNow));
   };
   homeChip.addEventListener("click", function () {
-    if (window.Android && Android.requestHome) Android.requestHome();
+    if (!window.Android) return;
+    if (isHomeNow && Android.openHomeSettings) Android.openHomeSettings();
+    else if (Android.requestHome) Android.requestHome();
   });
   if (window.Android && Android.isDefaultHome) {
     window.onHomeState(Android.isDefaultHome());

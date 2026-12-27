@@ -663,6 +663,27 @@ public class MainActivity extends Activity implements LocationListener {
             });
         }
 
+        /** Abre el ajuste de pantalla de inicio (para volver al launcher original). */
+        @JavascriptInterface
+        public void openHomeSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Toast.makeText(MainActivity.this,
+                                "Elige tu launcher original en Aplicación de inicio",
+                                Toast.LENGTH_LONG).show();
+                        startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+                    } catch (Exception ignored) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_SETTINGS));
+                        } catch (Exception ignored2) {
+                        }
+                    }
+                }
+            });
+        }
+
         /** Abre el marcador del teléfono. */
         @JavascriptInterface
         public void openDialer() {
