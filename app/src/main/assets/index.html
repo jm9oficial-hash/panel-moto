@@ -607,6 +607,11 @@ a { color: inherit; text-decoration: none; }
       <button class="btn" id="trips-close" type="button">Cerrar</button>
     </div>
     <p class="gps" id="trips-summary"></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn" id="backup-export" type="button">⬇ Exportar respaldo</button>
+      <button class="btn" id="backup-import" type="button">⬆ Restaurar respaldo</button>
+      <span class="gps" id="backup-msg">Lugares, favoritos, gasolina y viajes en un archivo</span>
+    </div>
     <div class="trips-list" id="trips-list"></div>
   </div>
   <div id="replay" hidden>
@@ -1632,6 +1637,45 @@ a { color: inherit; text-decoration: none; }
     }
     paintMusic();
     setInterval(paintMusic, 2000);
+  })();
+
+  /* Respaldo: exportar/restaurar todos los datos del panel */
+  (function () {
+    var exp = $("backup-export"), imp = $("backup-import"), msg = $("backup-msg");
+    if (!exp) return;
+    exp.addEventListener("click", function () {
+      var data = { app: "PanelMoto", version: 1, exportedAt: new Date().toISOString(), keys: {} };
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf("panelmoto.") === 0) data.keys[k] = localStorage.getItem(k);
+      }
+      if (native) {
+        try { Android.exportBackup(JSON.stringify(data)); } catch (e) {}
+        msg.textContent = "Respaldo enviado a Descargas. Guárdalo en Drive o WhatsApp.";
+      } else {
+        msg.textContent = "Exportar solo funciona dentro de la app.";
+      }
+    });
+    imp.addEventListener("click", function () {
+      if (native) { try { Android.importBackup(); } catch (e) {} }
+    });
+    window.onRestoreBackup = function (json) {
+      try {
+        var data = JSON.parse(json);
+        if (!data || data.app !== "PanelMoto" || !data.keys) throw new Error("formato");
+        var count = 0;
+        Object.keys(data.keys).forEach(function (k) {
+          if (k.indexOf("panelmoto.") === 0 && typeof data.keys[k] === "string") {
+            localStorage.setItem(k, data.keys[k]);
+            count++;
+          }
+        });
+        msg.textContent = "Respaldo restaurado (" + count + " secciones). Recargando…";
+        setTimeout(function () { location.reload(); }, 900);
+      } catch (e) {
+        msg.textContent = "Ese archivo no es un respaldo de Panel Moto.";
+      }
+    };
   })();
 
   window.onBattery = function (level, charging) {

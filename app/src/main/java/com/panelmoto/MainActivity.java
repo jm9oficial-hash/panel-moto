@@ -153,6 +153,25 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 4712 && resultCode == RESULT_OK && data != null
+                && data.getData() != null && web != null) {
+            try {
+                java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while (in != null && (n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    if (out.size() > 8 * 1024 * 1024) break;
+                }
+                if (in != null) in.close();
+                String json = out.toString("UTF-8");
+                web.evaluateJavascript("window.onRestoreBackup && window.onRestoreBackup("
+                        + JSONObject.quote(json) + ")", null);
+            } catch (Exception e) {
+                Toast.makeText(this, "No se pudo leer el respaldo", Toast.LENGTH_LONG).show();
+            }
+        }
         if (requestCode == 4711 && web != null) {
             web.evaluateJavascript("window.onHomeState && window.onHomeState("
                     + new Bridge().isDefaultHome() + ")", null);
@@ -882,6 +901,57 @@ public class MainActivity extends Activity implements LocationListener {
             } catch (Exception e) {
                 return null;
             }
+        }
+
+        /** Guarda el respaldo JSON en la carpeta Descargas. */
+        @JavascriptInterface
+        public void exportBackup(String json) {
+            runOnUiThread(() -> {
+                try {
+                    String name = "panelmoto-respaldo-"
+                            + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
+                                    .format(new java.util.Date()) + ".json";
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        android.content.ContentValues values = new android.content.ContentValues();
+                        values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                        values.put(android.provider.MediaStore.Downloads.MIME_TYPE,
+                                "application/json");
+                        values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                                android.os.Environment.DIRECTORY_DOWNLOADS);
+                        Uri uri = getContentResolver().insert(
+                                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                        java.io.OutputStream out = getContentResolver().openOutputStream(uri);
+                        out.write(json.getBytes("UTF-8"));
+                        out.close();
+                    } else {
+                        java.io.File dir = android.os.Environment.getExternalStoragePublicDirectory(
+                                android.os.Environment.DIRECTORY_DOWNLOADS);
+                        java.io.FileOutputStream out =
+                                new java.io.FileOutputStream(new java.io.File(dir, name));
+                        out.write(json.getBytes("UTF-8"));
+                        out.close();
+                    }
+                    Toast.makeText(MainActivity.this,
+                            "Respaldo guardado en Descargas: " + name, Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this,
+                            "No se pudo guardar el respaldo", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        /** Abre el selector para elegir el archivo de respaldo. */
+        @JavascriptInterface
+        public void importBackup() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    startActivityForResult(intent, 4712);
+                } catch (Exception ignored) {
+                }
+            });
         }
 
         /** Paquete del marcador telefónico del sistema, para su icono. */
