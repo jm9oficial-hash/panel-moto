@@ -54,12 +54,12 @@ public class MainActivity extends Activity implements LocationListener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        hideSystemBars();
 
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
 
         web = new WebView(this);
         setContentView(web);
+        hideSystemBars();
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -101,6 +101,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     /** Pantalla completa tipo CarPlay: sin barras de estado ni de navegación. */
     private void hideSystemBars() {
+        try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
@@ -116,6 +117,9 @@ public class MainActivity extends Activity implements LocationListener {
                             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                             | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+        } catch (Exception ignored) {
+            // Si el fabricante no deja ocultar las barras, el panel abre igual.
         }
     }
 
