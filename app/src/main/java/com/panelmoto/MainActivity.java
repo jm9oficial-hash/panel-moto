@@ -57,7 +57,7 @@ import java.util.Locale;
 public class MainActivity extends Activity implements LocationListener {
 
     private static final int REQ_LOCATION = 1;
-    private static final long STALE_MS = 5000;
+    private static final long STALE_MS = 12000;
     private static final String MAPS_PKG = "com.google.android.apps.maps";
 
     private WebView web;
