@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel Moto</title>
+<style>
+/* Layout: two columns on a landscape phone (speed, clock, trip | destination, apps), one column in portrait. */
+:root {
+  --bg: #eef1f6;
+  --surface: #ffffff;
+  --surface-2: #e3e8f0;
+  --fg: #0f1724;
+  --muted: #4a5568;
+  --accent: #0a5bd8;
+  --accent-fg: #ffffff;
+  --line: #c9d1dd;
+  --warn: #b45309;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0f17;
+    --surface: #141b27;
+    --surface-2: #1d2636;
+    --fg: #f2f5fa;
+    --muted: #9aa7bb;
+    --accent: #5aa2ff;
+    --accent-fg: #04101f;
+    --line: #263145;
+    --warn: #f5b04c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0f17;
+  --surface: #141b27;
+  --surface-2: #1d2636;
+  --fg: #f2f5fa;
+  --muted: #9aa7bb;
+  --accent: #5aa2ff;
+  --accent-fg: #04101f;
+  --line: #263145;
+  --warn: #f5b04c;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+  padding: 14px 16px;
+}
+button, input { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.app { display: grid; gap: 14px; max-width: 1100px; margin: 0 auto; }
+@media (min-width: 760px) {
+  .app { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+}
+.col { display: grid; gap: 14px; min-width: 0; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 18px;
+  min-width: 0;
+}
+.label {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Speed */
+.speed-row { display: flex; align-items: baseline; gap: 10px; }
+.speed-val {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(76px, 22vw, 150px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.speed-unit { font-size: 22px; font-weight: 600; color: var(--muted); }
+.gps { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.gps.warn { color: var(--warn); }
+
+/* Clock */
+.clock { display: grid; gap: 4px; }
+.time {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(52px, 14vw, 96px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.time small { font-size: 0.32em; font-weight: 500; margin-left: 6px; color: var(--muted); letter-spacing: 0; }
+.date { color: var(--muted); font-size: 18px; text-transform: capitalize; }
+.toggles { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.chip {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.hint { margin: 10px 0 0; font-size: 13px; color: var(--warn); }
+
+/* Trip timer */
+.trip-time {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(40px, 11vw, 64px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.btn {
+  min-height: 56px;
+  padding: 0 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+/* Destination */
+.dest { display: flex; gap: 10px; flex-wrap: wrap; }
+.dest input {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 18px;
+}
+.dest input::placeholder { color: var(--muted); }
+.places { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.place { display: inline-flex; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); overflow: hidden; }
+.place a { min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; font-weight: 600; }
+.place button { min-width: 44px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.empty { margin: 0; color: var(--muted); font-size: 14px; }
+.add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px; margin-top: 12px; }
+.add input {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.add button { min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; cursor: pointer; }
+@media (max-width: 480px) { .add { grid-template-columns: 1fr 1fr; } .add input:nth-child(2) { grid-column: 1 / -1; grid-row: 1; } }
+
+/* App tiles */
+.apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.tile {
+  min-height: 112px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  padding: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.tile:active { background: var(--surface-2); }
+.tile svg { width: 36px; height: 36px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="col">
+    <section class="panel native-only" aria-label="Velocidad" hidden>
+      <p class="label">Velocidad</p>
+      <div class="speed-row">
+        <span class="speed-val" id="speed">--</span>
+        <span class="speed-unit">km/h</span>
+      </div>
+      <p class="gps" id="gps">Esperando señal GPS</p>
+    </section>
+
+    <section class="panel clock" aria-label="Hora">
+      <div class="time" id="time">--:--</div>
+      <div class="date" id="date"></div>
+      <div class="toggles">
+        <button class="chip web-only" id="wake" type="button" aria-pressed="false">Pantalla encendida</button>
+        <button class="chip" id="theme" type="button" aria-pressed="false">Modo noche</button>
+      </div>
+      <p class="hint" id="wake-hint" hidden>Este navegador no permitió mantener la pantalla encendida. Actívalo en los ajustes del móvil: Pantalla &gt; Tiempo de espera.</p>
+    </section>
+
+    <section class="panel" aria-label="Cronómetro de viaje">
+      <p class="label">Viaje</p>
+      <div class="trip-time" id="trip">00:00:00</div>
+      <div class="row">
+        <button class="btn primary" id="trip-toggle" type="button">Iniciar</button>
+        <button class="btn" id="trip-reset" type="button">Reiniciar</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="panel" aria-label="Destino">
+      <p class="label">A dónde vamos</p>
+      <form class="dest" id="dest-form">
+        <input id="dest" type="text" placeholder="Dirección o lugar" autocomplete="off" aria-label="Destino">
+        <a class="btn primary" id="go" href="https://www.google.com/maps" target="_blank" rel="noopener">Navegar</a>
+      </form>
+      <div class="places" id="places"></div>
+      <form class="add" id="add-form">
+        <input id="place-name" type="text" placeholder="Nombre" aria-label="Nombre del lugar" maxlength="20">
+        <input id="place-addr" type="text" placeholder="Dirección" aria-label="Dirección del lugar">
+        <button type="submit">Guardar</button>
+      </form>
+    </section>
+
+    <nav class="apps" aria-label="Aplicaciones">
+      <a class="tile" data-pkg="com.google.android.apps.maps" href="https://www.google.com/maps" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        Mapas
+      </a>
+      <a class="tile" data-pkg="com.waze" href="https://www.waze.com/live-map" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 1 1 14 5l2 2-4-.5A8 8 0 0 1 4 13z"/><circle cx="9.5" cy="11" r=".6"/><circle cx="14.5" cy="11" r=".6"/><path d="M9.5 14.5c1.5 1.2 3.5 1.2 5 0"/></svg>
+        Waze
+      </a>
+      <a class="tile" data-pkg="com.spotify.music" href="https://open.spotify.com" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.6-.8 5.3-.5 7.5.8M8.5 15.4c2-.5 4-.3 5.7.6"/></svg>
+        Spotify
+      </a>
+      <a class="tile" data-pkg="com.google.android.apps.youtube.music" href="https://music.youtube.com" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/></svg>
+        YouTube Music
+      </a>
+      <a class="tile" data-pkg="com.google.android.apps.podcasts" href="https://podcasts.google.com" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>
+        Podcasts
+      </a>
+      <a class="tile native-only" data-pkg="com.whatsapp" href="https://web.whatsapp.com" target="_blank" rel="noopener" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4A8 8 0 1 1 8 18.8z"/><path d="M9 9c0 3 3 6 6 6l1-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/></svg>
+        WhatsApp
+      </a>
+      <button class="tile native-only" id="dial" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>
+        Teléfono
+      </button>
+    </nav>
+  </div>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var native = typeof window.Android !== "undefined";
+
+  /* Inside the app (WebView) native-only blocks appear and web-only ones disappear */
+  if (native) {
+    Array.prototype.forEach.call(document.querySelectorAll(".native-only"), function (el) { el.hidden = false; });
+    Array.prototype.forEach.call(document.querySelectorAll(".web-only"), function (el) { el.hidden = true; });
+  }
+
+  /* Speed and GPS state, pushed by MainActivity */
+  window.onSpeed = function (kmh) {
+    var gps = $("gps");
+    if (kmh === null || kmh === undefined) {
+      $("speed").textContent = "--";
+      gps.textContent = "Sin señal GPS";
+      gps.className = "gps warn";
+    } else {
+      $("speed").textContent = String(Math.round(kmh));
+      gps.textContent = "GPS activo";
+      gps.className = "gps";
+    }
+  };
+  window.onGpsState = function (msg) {
+    $("speed").textContent = "--";
+    $("gps").textContent = msg;
+    $("gps").className = "gps warn";
+  };
+
+  /* Clock */
+  function tick() {
+    var d = new Date();
+    var h = d.getHours() % 12 || 12;
+    var m = String(d.getMinutes()).padStart(2, "0");
+    $("time").innerHTML = h + ":" + m + "<small>" + (d.getHours() < 12 ? "a. m." : "p. m.") + "</small>";
+    $("date").textContent = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  /* Theme toggle (follows the system until pressed) */
+  var themeBtn = $("theme");
+  themeBtn.addEventListener("click", function () {
+    var darkNow = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    root.setAttribute("data-theme", darkNow ? "light" : "dark");
+    themeBtn.setAttribute("aria-pressed", String(!darkNow));
+    themeBtn.textContent = darkNow ? "Modo noche" : "Modo día";
+  });
+  if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
+    themeBtn.setAttribute("aria-pressed", "true");
+    themeBtn.textContent = "Modo día";
+  }
+
+  /* Screen wake lock for the browser version (the app keeps the screen on by itself) */
+  var lock = null, wantLock = false, wakeBtn = $("wake"), wakeHint = $("wake-hint");
+  function requestLock() {
+    if (!navigator.wakeLock) { wakeHint.hidden = false; return Promise.resolve(); }
+    return navigator.wakeLock.request("screen").then(function (l) {
+      lock = l; wakeHint.hidden = true;
+      l.addEventListener("release", function () { lock = null; });
+    }).catch(function () { wakeHint.hidden = false; });
+  }
+  wakeBtn.addEventListener("click", function () {
+    wantLock = !wantLock;
+    wakeBtn.setAttribute("aria-pressed", String(wantLock));
+    if (wantLock) { requestLock(); }
+    else { wakeHint.hidden = true; if (lock) { lock.release().catch(function () {}); lock = null; } }
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (wantLock && !lock && document.visibilityState === "visible") requestLock();
+  });
+
+  /* Trip timer */
+  var elapsed = 0, startedAt = 0, timer = null, tripEl = $("trip"), toggle = $("trip-toggle");
+  function fmt(ms) {
+    var s = Math.floor(ms / 1000);
+    var hh = String(Math.floor(s / 3600)).padStart(2, "0");
+    var mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    var ss = String(s % 60).padStart(2, "0");
+    return hh + ":" + mm + ":" + ss;
+  }
+  function paint() { tripEl.textContent = fmt(elapsed + (timer ? Date.now() - startedAt : 0)); }
+  toggle.addEventListener("click", function () {
+    if (timer) { elapsed += Date.now() - startedAt; clearInterval(timer); timer = null; toggle.textContent = "Continuar"; }
+    else { startedAt = Date.now(); timer = setInterval(paint, 500); toggle.textContent = "Pausar"; }
+    paint();
+  });
+  $("trip-reset").addEventListener("click", function () {
+    clearInterval(timer); timer = null; elapsed = 0; toggle.textContent = "Iniciar"; paint();
+  });
+
+  /* Destination */
+  function dirUrl(q) {
+    return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(q) + "&travelmode=two-wheeler";
+  }
+  var destInput = $("dest"), go = $("go");
+  function syncGo() {
+    var q = destInput.value.trim();
+    go.href = q ? dirUrl(q) : "https://www.google.com/maps";
+  }
+  destInput.addEventListener("input", syncGo);
+  go.addEventListener("click", function (e) {
+    if (!native) return;
+    e.preventDefault();
+    var q = destInput.value.trim();
+    if (q) { window.Android.navigate(q); }
+    else { window.Android.openApp("com.google.android.apps.maps", "https://www.google.com/maps"); }
+  });
+  $("dest-form").addEventListener("submit", function (e) { e.preventDefault(); syncGo(); go.click(); });
+
+  /* App tiles: in the app they open the installed app, in a browser they open the website */
+  Array.prototype.forEach.call(document.querySelectorAll("a.tile[data-pkg]"), function (a) {
+    a.addEventListener("click", function (e) {
+      if (!native) return;
+      e.preventDefault();
+      window.Android.openApp(a.getAttribute("data-pkg"), a.href);
+    });
+  });
+  $("dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
+
+  /* Saved places, kept in this device's storage */
+  var KEY = "panelmoto.places", places = [];
+  try { places = JSON.parse(localStorage.getItem(KEY) || "[]"); if (!Array.isArray(places)) places = []; } catch (e) { places = []; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch (e) {} }
+  function renderPlaces() {
+    var box = $("places");
+    box.textContent = "";
+    if (!places.length) {
+      var p = document.createElement("p");
+      p.className = "empty";
+      p.textContent = "Guarda lugares como Casa o Trabajo para salir con un toque.";
+      box.appendChild(p);
+      return;
+    }
+    places.forEach(function (pl, i) {
+      var wrap = document.createElement("span");
+      wrap.className = "place";
+      var a = document.createElement("a");
+      a.href = dirUrl(pl.addr); a.target = "_blank"; a.rel = "noopener"; a.textContent = pl.name;
+      a.addEventListener("click", function (e) {
+        if (!native) return;
+        e.preventDefault();
+        window.Android.navigate(pl.addr);
+      });
+      var x = document.createElement("button");
+      x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Quitar " + pl.name);
+      x.addEventListener("click", function () { places.splice(i, 1); save(); renderPlaces(); });
+      wrap.appendChild(a); wrap.appendChild(x); box.appendChild(wrap);
+    });
+  }
+  $("add-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var n = $("place-name").value.trim(), a = $("place-addr").value.trim();
+    if (!n || !a) return;
+    places.push({ name: n, addr: a });
+    save(); renderPlaces();
+    $("place-name").value = ""; $("place-addr").value = "";
+  });
+  renderPlaces();
+})();
+</script>
+</body>
+</html>
