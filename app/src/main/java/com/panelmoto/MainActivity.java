@@ -13,7 +13,14 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.widget.TextView;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -43,6 +50,9 @@ public class MainActivity extends Activity implements LocationListener {
     private long lastFix = 0;
     private Location lastLocation = null;
     private double totalDistanceM = 0;
+    private WindowManager windowManager;
+    private TextView overlayButton;
+    private WindowManager.LayoutParams overlayParams;
 
     private final Runnable staleCheck = new Runnable() {
         @Override
@@ -60,6 +70,7 @@ public class MainActivity extends Activity implements LocationListener {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         web = new WebView(this);
         setContentView(web);
@@ -91,6 +102,8 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onResume() {
         super.onResume();
+        hideOverlayButton();
+        sendOverlayState();
         web.onResume();
         startLocation();
         sendBattery();
@@ -273,6 +286,13 @@ public class MainActivity extends Activity implements LocationListener {
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
+            // Botón flotante para regresar al panel desde Maps/Waze/etc.
+            handler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    showOverlayButton();
+                }
+            }, 600);
         } catch (Exception ignored) {
             // Sin app que lo maneje: no hacemos nada.
         }
@@ -282,6 +302,111 @@ public class MainActivity extends Activity implements LocationListener {
         if (url != null && url.startsWith("https://")) {
             launch(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         }
+    }
+
+
+    // ---- Botón flotante de regreso al panel ----
+
+    private boolean overlayGranted() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || Settings.canDrawOverlays(this);
+    }
+
+    private void sendOverlayState() {
+        js("window.onOverlayState && window.onOverlayState(" + overlayGranted() + ")");
+    }
+
+    private void showOverlayButton() {
+        try {
+            if (!overlayGranted() || overlayButton != null) {
+                return;
+            }
+            TextView btn = new TextView(this);
+            btn.setText("\u2302 Panel");
+            btn.setTextColor(Color.WHITE);
+            btn.setTextSize(16);
+            btn.setPadding(36, 22, 36, 22);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.argb(235, 10, 132, 255));
+            bg.setCornerRadius(60f);
+            btn.setBackground(bg);
+
+            int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    : WindowManager.LayoutParams.TYPE_PHONE;
+            overlayParams = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT);
+            overlayParams.gravity = Gravity.TOP | Gravity.START;
+            overlayParams.x = 24;
+            overlayParams.y = 140;
+
+            btn.setOnTouchListener(new View.OnTouchListener() {
+                private int startX, startY;
+                private float touchX, touchY;
+                private boolean moved;
+
+                @Override
+                public boolean onTouch(View v, MotionEvent e) {
+                    switch (e.getAction()) {
+                        case MotionEvent.ACTION_DOWN:
+                            startX = overlayParams.x;
+                            startY = overlayParams.y;
+                            touchX = e.getRawX();
+                            touchY = e.getRawY();
+                            moved = false;
+                            return true;
+                        case MotionEvent.ACTION_MOVE:
+                            int dx = (int) (e.getRawX() - touchX);
+                            int dy = (int) (e.getRawY() - touchY);
+                            if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+                                moved = true;
+                            }
+                            overlayParams.x = startX + dx;
+                            overlayParams.y = startY + dy;
+                            try {
+                                windowManager.updateViewLayout(overlayButton, overlayParams);
+                            } catch (Exception ignored) {
+                            }
+                            return true;
+                        case MotionEvent.ACTION_UP:
+                            if (!moved) {
+                                bringPanelToFront();
+                            }
+                            return true;
+                        default:
+                            return false;
+                    }
+                }
+            });
+
+            overlayButton = btn;
+            windowManager.addView(btn, overlayParams);
+        } catch (Exception ignored) {
+            overlayButton = null;
+        }
+    }
+
+    private void hideOverlayButton() {
+        try {
+            if (overlayButton != null) {
+                windowManager.removeView(overlayButton);
+            }
+        } catch (Exception ignored) {
+        }
+        overlayButton = null;
+    }
+
+    private void bringPanelToFront() {
+        hideOverlayButton();
+        Intent i = new Intent(this, MainActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(i);
     }
 
     // ---- Puente JavaScript: window.Android ----
@@ -322,6 +447,31 @@ public class MainActivity extends Activity implements LocationListener {
                     }
                 }
             });
+        }
+
+        /** Pide el permiso de mostrar sobre otras apps para el botón flotante. */
+        @JavascriptInterface
+        public void requestOverlay() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (overlayGranted()) {
+                        sendOverlayState();
+                        return;
+                    }
+                    try {
+                        Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean overlayGrantedJs() {
+            return overlayGranted();
         }
 
         /** Abre el marcador del teléfono. */
