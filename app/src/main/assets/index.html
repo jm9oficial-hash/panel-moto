@@ -296,6 +296,13 @@ a { color: inherit; text-decoration: none; }
 .fuel-stat strong { font-size: 20px; }
 .fuel-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .fuel-form input[type="number"] { flex: 1 1 110px; min-width: 0; }
+.drawer input[type="text"], .fuel-form input[type="number"] {
+  min-height: 48px; padding: 0 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface);
+  color: var(--text); font-size: 16px;
+}
+.drawer input::placeholder { color: var(--muted); }
+.fuel-row button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 17px; padding: 0 2px; }
 .fuel-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .fuel-row { display: flex; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
 .fuel-alert { background: #b45309; color: #fff; border-radius: 12px; padding: 10px 12px; font-weight: 700; }
@@ -720,9 +727,20 @@ a { color: inherit; text-decoration: none; }
       var row = document.createElement("div");
       row.className = "fuel-row";
       var d = new Date(f.t);
-      row.innerHTML = "<span>" + d.toLocaleDateString("es-MX", { day: "numeric", month: "short" })
-        + " · " + f.liters.toFixed(2) + " l" + (f.full ? " · lleno" : "") + "</span>"
-        + "<span>$" + Math.round(f.cost) + " · " + Math.round(f.odo).toLocaleString("es-MX") + " km</span>";
+      var left = document.createElement("span");
+      left.textContent = d.toLocaleDateString("es-MX", { day: "numeric", month: "short" })
+        + " · " + f.liters.toFixed(2) + " l" + (f.full ? " · lleno" : "");
+      var right = document.createElement("span");
+      right.textContent = "$" + Math.round(f.cost) + " · " + Math.round(f.odo).toLocaleString("es-MX") + " km ";
+      var del = document.createElement("button");
+      del.type = "button"; del.textContent = "×";
+      del.setAttribute("aria-label", "Borrar esta carga");
+      del.addEventListener("click", function () {
+        var idx = fuel.fills.indexOf(f);
+        if (idx >= 0) { fuel.fills.splice(idx, 1); saveFuel(true); paintFuel(); }
+      });
+      right.appendChild(del);
+      row.appendChild(left); row.appendChild(right);
       list.appendChild(row);
     });
     if (!fuel.fills.length) {
