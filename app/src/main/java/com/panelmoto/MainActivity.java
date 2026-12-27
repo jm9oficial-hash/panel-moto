@@ -27,6 +27,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -126,6 +127,15 @@ public class MainActivity extends Activity implements LocationListener {
         startLocation();
         sendBattery();
         handler.postDelayed(batteryCheck, 30000);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 4711 && web != null) {
+            web.evaluateJavascript("window.onHomeState && window.onHomeState("
+                    + new Bridge().isDefaultHome() + ")", null);
+        }
     }
 
     @Override
@@ -620,19 +630,32 @@ public class MainActivity extends Activity implements LocationListener {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    // La petición de rol debe lanzarse esperando resultado;
+                    // con startActivity a secas algunos teléfonos la ignoran.
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             RoleManager rm = (RoleManager) getSystemService(ROLE_SERVICE);
                             if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)
                                     && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
-                                startActivity(rm.createRequestRoleIntent(RoleManager.ROLE_HOME));
+                                Toast.makeText(MainActivity.this,
+                                        "Elige Panel Moto como pantalla de inicio",
+                                        Toast.LENGTH_LONG).show();
+                                startActivityForResult(
+                                        rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 4711);
                                 return;
                             }
                         }
+                    } catch (Exception ignored) {
+                    }
+                    // Respaldo: abrir directo el ajuste de pantalla de inicio.
+                    try {
+                        Toast.makeText(MainActivity.this,
+                                "Elige Panel Moto en Aplicación de inicio",
+                                Toast.LENGTH_LONG).show();
                         startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
                     } catch (Exception ignored) {
                         try {
-                            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+                            startActivity(new Intent(Settings.ACTION_SETTINGS));
                         } catch (Exception ignored2) {
                         }
                     }
