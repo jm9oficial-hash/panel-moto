@@ -341,18 +341,18 @@ a { color: inherit; text-decoration: none; }
 .dock {
   background: #0d1420; color: #fff; border-radius: 18px;
   display: flex; flex-direction: column; align-items: center;
-  padding: 14px 8px 10px; gap: 4px; min-height: 0;
+  padding: 2vh 8px 1.5vh; gap: 0.8vh; min-height: 0; overflow: hidden;
 }
-.dock-time { font-family: var(--font-display); font-weight: 700; font-size: 17px; line-height: 1.1; }
-.dock-batt { color: #93a2b8; font-size: 11px; font-weight: 600; margin-bottom: 10px; }
+.dock-time { font-family: var(--font-display); font-weight: 700; font-size: min(17px, 4.6vh); line-height: 1.1; }
+.dock-batt { color: #93a2b8; font-size: min(11px, 3vh); font-weight: 600; margin-bottom: 1.6vh; }
 .dock-btn {
-  width: 52px; height: 52px; flex: 0 0 auto; border: 0; cursor: pointer;
+  width: min(52px, 11.5vh); height: min(52px, 11.5vh); flex: 0 1 auto; border: 0; cursor: pointer;
   border-radius: 15px; background: rgba(255,255,255,0.12);
   display: grid; place-items: center; font-size: 25px; padding: 5px;
 }
 .dock-btn:active { transform: scale(0.95); background: rgba(255,255,255,0.22); }
 .dock-btn img { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; display: block; }
-.dock-spacer { flex: 1; min-height: 8px; }
+.dock-spacer { flex: 1; min-height: 2px; }
 .dock-apps { background: rgba(255,255,255,0.2); color: #fff; font-size: 22px; font-weight: 700; }
 @media (orientation: portrait) {
   .app { grid-template-columns: minmax(0, 1fr); }
@@ -415,7 +415,7 @@ a { color: inherit; text-decoration: none; }
     <button class="dock-btn" type="button" data-dock-slot="2" data-dock-symbol="💬" aria-label="Mensajes"><span>💬</span></button>
     <button class="dock-btn" type="button" id="dock-dial" aria-label="Teléfono"><span>📞</span></button>
     <div class="dock-spacer"></div>
-    <button class="dock-btn dock-apps" type="button" id="dock-apps" aria-label="Todas las aplicaciones">▦</button>
+    <button class="dock-btn dock-apps" type="button" id="dock-apps" aria-label="Todas las aplicaciones"><svg viewBox="0 0 24 24" width="55%" height="55%" fill="#ffffff" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></button>
   </aside>
   <div class="col col-info">
     <section class="panel speed-panel native-only" aria-label="Velocidad" hidden>
@@ -614,8 +614,7 @@ a { color: inherit; text-decoration: none; }
       el.innerHTML = temp + "°C " + desc
         + ' <span class="rain">· 🌧 ' + maxProb + '%'
         + (cur.wind_speed_10m ? " · 💨 " + Math.round(cur.wind_speed_10m) + " km/h" : "")
-        + "</span>"
-        + (alert ? " · LLUVIA" : "");
+        + "</span>";
       el.className = "weather" + (alert ? " alert" : "");
       /* Fondo del espacio del clima segun la condicion real */
       var code = cur.weather_code, isDay = cur.is_day !== 0, kind;
@@ -774,21 +773,31 @@ a { color: inherit; text-decoration: none; }
   ];
   var dockApps = [];
   try { dockApps = JSON.parse(localStorage.getItem(DOCK_KEY) || "[]"); if (!Array.isArray(dockApps)) dockApps = []; } catch (e) { dockApps = []; }
-  var installedPkgs = {};
-  try {
-    JSON.parse(Android.getLaunchableApps()).forEach(function (a) { installedPkgs[a.pkg] = a.name; });
-  } catch (e) {}
   for (var ds = 0; ds < 3; ds++) {
-    if (!dockApps[ds] || !installedPkgs[dockApps[ds].pkg]) {
-      var chosen = null;
-      for (var dc = 0; dc < DOCK_CANDIDATES[ds].length; dc++) {
-        if (installedPkgs[DOCK_CANDIDATES[ds][dc]]) { chosen = DOCK_CANDIDATES[ds][dc]; break; }
-      }
-      dockApps[ds] = chosen
-        ? { pkg: chosen, name: installedPkgs[chosen] }
-        : { pkg: DOCK_CANDIDATES[ds][0], name: "" };
-    }
+    if (!dockApps[ds]) dockApps[ds] = { pkg: DOCK_CANDIDATES[ds][0], name: "" };
   }
+  setTimeout(function () {
+    var installedPkgs = {};
+    try {
+      JSON.parse(Android.getLaunchableApps()).forEach(function (a) { installedPkgs[a.pkg] = a.name; });
+    } catch (e) { return; }
+    var changed = false;
+    for (var i = 0; i < 3; i++) {
+      if (!installedPkgs[dockApps[i].pkg]) {
+        for (var c = 0; c < DOCK_CANDIDATES[i].length; c++) {
+          if (installedPkgs[DOCK_CANDIDATES[i][c]]) {
+            dockApps[i] = { pkg: DOCK_CANDIDATES[i][c], name: installedPkgs[DOCK_CANDIDATES[i][c]] };
+            changed = true;
+            break;
+          }
+        }
+      } else if (!dockApps[i].name) {
+        dockApps[i].name = installedPkgs[dockApps[i].pkg];
+      }
+    }
+    if (changed) { saveDockApps(); }
+    applyDockApps();
+  }, 350);
   function saveDockApps() {
     try { localStorage.setItem(DOCK_KEY, JSON.stringify(dockApps)); } catch (e) {}
     if (window.Android && Android.setDockApps) {

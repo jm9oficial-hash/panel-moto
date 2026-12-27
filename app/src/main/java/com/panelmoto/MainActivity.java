@@ -73,6 +73,7 @@ public class MainActivity extends Activity implements LocationListener {
     private View overlayButton;
     private TextView dockTime;
     private TextView dockBatt;
+    private float dockScale = 1f;
     private WindowManager.LayoutParams overlayParams;
 
     private final Runnable staleCheck = new Runnable() {
@@ -405,6 +406,11 @@ public class MainActivity extends Activity implements LocationListener {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    /** dp escalado segun la altura util: la barra cabe en cualquier celular. */
+    private int sdp(int v) {
+        return Math.max(1, Math.round(dp(v) * dockScale));
+    }
+
     private GradientDrawable roundedBg(int color, float radiusDp) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(color);
@@ -486,9 +492,9 @@ public class MainActivity extends Activity implements LocationListener {
 
     /** Icono de la barra: icono real de la app si existe; si no, un símbolo. */
     private View dockIcon(String pkg, String symbol, final String fallbackUrl) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
-        lp.topMargin = dp(6);
-        lp.bottomMargin = dp(6);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sdp(48), sdp(48));
+        lp.topMargin = sdp(6);
+        lp.bottomMargin = sdp(6);
         View v;
         Drawable icon = null;
         try {
@@ -500,13 +506,13 @@ public class MainActivity extends Activity implements LocationListener {
         if (icon != null) {
             ImageView iv = new ImageView(this);
             iv.setImageDrawable(icon);
-            iv.setPadding(dp(5), dp(5), dp(5), dp(5));
+            iv.setPadding(sdp(5), sdp(5), sdp(5), sdp(5));
             iv.setBackground(roundedBg(Color.argb(38, 255, 255, 255), 14));
             v = iv;
         } else {
             TextView tv = new TextView(this);
             tv.setText(symbol);
-            tv.setTextSize(24);
+            tv.setTextSize(24 * dockScale);
             tv.setGravity(Gravity.CENTER);
             tv.setBackground(roundedBg(Color.argb(38, 255, 255, 255), 14));
             v = tv;
@@ -532,6 +538,9 @@ public class MainActivity extends Activity implements LocationListener {
             if (!overlayGranted() || overlayButton != null) {
                 return;
             }
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            float heightDp = Math.min(dm.widthPixels, dm.heightPixels) / dm.density;
+            dockScale = Math.max(0.68f, Math.min(1f, heightDp / 440f));
             final LinearLayout dock = new LinearLayout(this);
             dock.setOrientation(LinearLayout.VERTICAL);
             dock.setBackgroundColor(Color.argb(242, 13, 20, 32));
@@ -539,23 +548,23 @@ public class MainActivity extends Activity implements LocationListener {
             final LinearLayout full = new LinearLayout(this);
             full.setOrientation(LinearLayout.VERTICAL);
             full.setGravity(Gravity.CENTER_HORIZONTAL);
-            full.setPadding(0, dp(14), 0, dp(30));
+            full.setPadding(0, sdp(12), 0, sdp(12));
 
             dockTime = new TextView(this);
             dockTime.setTextColor(Color.WHITE);
-            dockTime.setTextSize(16);
+            dockTime.setTextSize(16 * dockScale);
             dockTime.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             dockTime.setGravity(Gravity.CENTER);
             full.addView(dockTime);
 
             dockBatt = new TextView(this);
             dockBatt.setTextColor(Color.rgb(147, 162, 184));
-            dockBatt.setTextSize(11);
+            dockBatt.setTextSize(11 * dockScale);
             dockBatt.setGravity(Gravity.CENTER);
             full.addView(dockBatt);
 
             View spacerTop = new View(this);
-            spacerTop.setLayoutParams(new LinearLayout.LayoutParams(dp(1), dp(16)));
+            spacerTop.setLayoutParams(new LinearLayout.LayoutParams(sdp(1), sdp(16)));
             full.addView(spacerTop);
 
             String[] dockPkgs = dockPackages();
@@ -591,16 +600,16 @@ public class MainActivity extends Activity implements LocationListener {
             final TextView handle = new TextView(this);
             handle.setText("\u203A");
             handle.setTextColor(Color.WHITE);
-            handle.setTextSize(22);
+            handle.setTextSize(22 * dockScale);
             handle.setGravity(Gravity.CENTER);
             handle.setVisibility(View.GONE);
 
             TextView collapse = new TextView(this);
             collapse.setText("\u2039");
             collapse.setTextColor(Color.rgb(147, 162, 184));
-            collapse.setTextSize(22);
+            collapse.setTextSize(22 * dockScale);
             collapse.setGravity(Gravity.CENTER);
-            collapse.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(40)));
+            collapse.setLayoutParams(new LinearLayout.LayoutParams(sdp(48), sdp(40)));
             collapse.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -618,12 +627,12 @@ public class MainActivity extends Activity implements LocationListener {
             TextView home = new TextView(this);
             home.setText("\u2302");
             home.setTextColor(Color.WHITE);
-            home.setTextSize(26);
+            home.setTextSize(26 * dockScale);
             home.setGravity(Gravity.CENTER);
             home.setBackground(roundedBg(Color.argb(235, 10, 132, 255), 14));
-            LinearLayout.LayoutParams homeLp = new LinearLayout.LayoutParams(dp(48), dp(48));
-            homeLp.topMargin = dp(6);
-            homeLp.bottomMargin = dp(6);
+            LinearLayout.LayoutParams homeLp = new LinearLayout.LayoutParams(sdp(48), sdp(48));
+            homeLp.topMargin = sdp(6);
+            homeLp.bottomMargin = sdp(6);
             home.setLayoutParams(homeLp);
             home.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -638,7 +647,7 @@ public class MainActivity extends Activity implements LocationListener {
                 public void onClick(View v) {
                     handle.setVisibility(View.GONE);
                     full.setVisibility(View.VISIBLE);
-                    overlayParams.width = dp(68);
+                    overlayParams.width = sdp(68);
                     try {
                         windowManager.updateViewLayout(overlayButton, overlayParams);
                     } catch (Exception ignored) {
@@ -657,11 +666,10 @@ public class MainActivity extends Activity implements LocationListener {
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     : WindowManager.LayoutParams.TYPE_PHONE;
             overlayParams = new WindowManager.LayoutParams(
-                    dp(68),
+                    sdp(68),
                     WindowManager.LayoutParams.MATCH_PARENT,
                     type,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                     PixelFormat.TRANSLUCENT);
             overlayParams.gravity = Gravity.TOP | Gravity.START;
             overlayParams.x = 0;
