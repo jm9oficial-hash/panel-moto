@@ -5,7 +5,13 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
+import android.app.role.RoleManager;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.util.Base64;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -31,6 +37,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -106,6 +120,8 @@ public class MainActivity extends Activity implements LocationListener {
         super.onResume();
         hideOverlayButton();
         sendOverlayState();
+        js("window.onHomeState && window.onHomeState("
+                + new Bridge().isDefaultHome() + ")");
         web.onResume();
         startLocation();
         sendBattery();
@@ -526,6 +542,102 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface
         public boolean overlayGrantedJs() {
             return overlayGranted();
+        }
+
+
+        /** Todas las apps que se pueden abrir, como JSON [{name, pkg}] ordenado. */
+        @JavascriptInterface
+        public String getLaunchableApps() {
+            try {
+                Intent main = new Intent(Intent.ACTION_MAIN);
+                main.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> list = getPackageManager()
+                        .queryIntentActivities(main, 0);
+                List<JSONObject> apps = new ArrayList<>();
+                List<String> seen = new ArrayList<>();
+                for (ResolveInfo ri : list) {
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg.equals(getPackageName()) || seen.contains(pkg)) {
+                        continue;
+                    }
+                    seen.add(pkg);
+                    JSONObject o = new JSONObject();
+                    o.put("name", ri.loadLabel(getPackageManager()).toString());
+                    o.put("pkg", pkg);
+                    apps.add(o);
+                }
+                Collections.sort(apps, new Comparator<JSONObject>() {
+                    @Override
+                    public int compare(JSONObject a, JSONObject b) {
+                        return a.optString("name").compareToIgnoreCase(b.optString("name"));
+                    }
+                });
+                JSONArray arr = new JSONArray();
+                for (JSONObject o : apps) {
+                    arr.put(o);
+                }
+                return arr.toString();
+            } catch (Exception e) {
+                return "[]";
+            }
+        }
+
+        /** Icono de una app como PNG en base64, para el cajón de apps. */
+        @JavascriptInterface
+        public String getAppIcon(String pkg) {
+            try {
+                Drawable d = getPackageManager().getApplicationIcon(pkg);
+                int size = 96;
+                Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(bmp);
+                d.setBounds(0, 0, size, size);
+                d.draw(canvas);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+                return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** ¿Panel Moto ya es la pantalla de inicio? */
+        @JavascriptInterface
+        public boolean isDefaultHome() {
+            try {
+                Intent home = new Intent(Intent.ACTION_MAIN);
+                home.addCategory(Intent.CATEGORY_HOME);
+                ResolveInfo ri = getPackageManager()
+                        .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+                return ri != null && getPackageName().equals(ri.activityInfo.packageName);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** Pide a Android ser la pantalla de inicio (launcher). */
+        @JavascriptInterface
+        public void requestHome() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            RoleManager rm = (RoleManager) getSystemService(ROLE_SERVICE);
+                            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)
+                                    && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                                startActivity(rm.createRequestRoleIntent(RoleManager.ROLE_HOME));
+                                return;
+                            }
+                        }
+                        startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+                    } catch (Exception ignored) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+                        } catch (Exception ignored2) {
+                        }
+                    }
+                }
+            });
         }
 
         /** Abre el marcador del teléfono. */
