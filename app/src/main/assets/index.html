@@ -1583,22 +1583,53 @@ a { color: inherit; text-decoration: none; }
     }
     paintStats();
   };
-  /* Widget de musica: controles sin permisos extra */
+  /* Widget de musica: controles y cancion actual */
   (function () {
     if (!native) return;
-    var playEl = $("music-play");
-    if (!playEl) return;
-    var playing = false;
+    var titleEl = $("music-title"), artistEl = $("music-artist"),
+        playEl = $("music-play"), iconEl = $("music-icon");
+    if (!titleEl) return;
+    var lastPkg = "";
     function control(action) {
       try { Android.musicControl(action); } catch (e) {}
-      if (action === "play") {
-        playing = !playing;
-        playEl.textContent = playing ? "⏸" : "▶";
-      }
+      setTimeout(paintMusic, 450);
     }
     $("music-prev").addEventListener("click", function () { control("prev"); });
     $("music-next").addEventListener("click", function () { control("next"); });
     playEl.addEventListener("click", function () { control("play"); });
+    titleEl.addEventListener("click", function () {
+      try {
+        var info = JSON.parse(Android.getMusicInfo());
+        if (!info.access) Android.openMusicAccess();
+      } catch (e) {}
+    });
+    function paintMusic() {
+      var info = {};
+      try { info = JSON.parse(Android.getMusicInfo()); } catch (e) {}
+      if (info.title) {
+        titleEl.textContent = info.title;
+        artistEl.textContent = info.artist || "";
+        playEl.textContent = info.playing ? "⏸" : "▶";
+        if (info.pkg && info.pkg !== lastPkg) {
+          lastPkg = info.pkg;
+          try {
+            var icon = Android.getAppIcon(info.pkg);
+            iconEl.innerHTML = icon
+              ? '<img alt="" src="data:image/png;base64,' + icon + '">' : "🎵";
+          } catch (e) {}
+        }
+      } else if (!info.access) {
+        titleEl.textContent = "Música";
+        artistEl.textContent = "Toca aquí para ver la canción en el panel";
+        playEl.textContent = "▶";
+      } else {
+        titleEl.textContent = "Sin música";
+        artistEl.textContent = "Toca ▶ o abre tu app de música";
+        playEl.textContent = "▶";
+      }
+    }
+    paintMusic();
+    setInterval(paintMusic, 2000);
   })();
 
   window.onBattery = function (level, charging) {

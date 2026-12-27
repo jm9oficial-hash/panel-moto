@@ -777,10 +777,27 @@ public class MainActivity extends Activity implements LocationListener {
             });
         }
 
-        /** Control de musica: teclas multimedia del sistema, sin permisos extra. */
+        /** Control de musica: sesion activa si hay permiso, teclas si no. */
         @JavascriptInterface
         public void musicControl(String action) {
             runOnUiThread(() -> {
+                try {
+                    android.media.session.MediaController controller = activeMusicController();
+                    if (controller != null) {
+                        android.media.session.MediaController.TransportControls tc =
+                                controller.getTransportControls();
+                        if ("next".equals(action)) tc.skipToNext();
+                        else if ("prev".equals(action)) tc.skipToPrevious();
+                        else {
+                            android.media.session.PlaybackState st = controller.getPlaybackState();
+                            boolean playing = st != null && st.getState()
+                                    == android.media.session.PlaybackState.STATE_PLAYING;
+                            if (playing) tc.pause(); else tc.play();
+                        }
+                        return;
+                    }
+                } catch (Exception ignored) {
+                }
                 try {
                     android.media.AudioManager am = (android.media.AudioManager)
                             getSystemService(AUDIO_SERVICE);
@@ -795,6 +812,76 @@ public class MainActivity extends Activity implements LocationListener {
                 } catch (Exception ignored) {
                 }
             });
+        }
+
+        /** Titulo/artista/estado de la musica activa, si hay permiso. */
+        @JavascriptInterface
+        public String getMusicInfo() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("access", MediaListener.instance != null);
+                android.media.session.MediaController controller = activeMusicController();
+                if (controller == null) {
+                    o.put("title", "");
+                    return o.toString();
+                }
+                android.media.MediaMetadata md = controller.getMetadata();
+                String title = md == null ? "" : md.getString(
+                        android.media.MediaMetadata.METADATA_KEY_TITLE);
+                String artist = md == null ? "" : md.getString(
+                        android.media.MediaMetadata.METADATA_KEY_ARTIST);
+                o.put("title", title == null ? "" : title);
+                o.put("artist", artist == null ? "" : artist);
+                android.media.session.PlaybackState st = controller.getPlaybackState();
+                o.put("playing", st != null && st.getState()
+                        == android.media.session.PlaybackState.STATE_PLAYING);
+                o.put("pkg", controller.getPackageName());
+                return o.toString();
+            } catch (Exception e) {
+                return "{\"access\":false,\"title\":\"\"}";
+            }
+        }
+
+        /** Abre el ajuste de acceso a notificaciones para leer la musica. */
+        @JavascriptInterface
+        public void openMusicAccess() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(
+                            "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                    Toast.makeText(MainActivity.this,
+                            "Activa Panel Moto para ver la cancion", Toast.LENGTH_LONG).show();
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        private android.media.session.MediaController activeMusicController() {
+            if (MediaListener.instance == null) {
+                return null;
+            }
+            try {
+                android.media.session.MediaSessionManager msm =
+                        (android.media.session.MediaSessionManager)
+                                getSystemService(MEDIA_SESSION_SERVICE);
+                List<android.media.session.MediaController> sessions = msm.getActiveSessions(
+                        new android.content.ComponentName(
+                                MainActivity.this, MediaListener.class));
+                android.media.session.MediaController fallback = null;
+                for (android.media.session.MediaController c : sessions) {
+                    android.media.session.PlaybackState st = c.getPlaybackState();
+                    if (st != null && st.getState()
+                            == android.media.session.PlaybackState.STATE_PLAYING) {
+                        return c;
+                    }
+                    if (fallback == null) {
+                        fallback = c;
+                    }
+                }
+                return fallback;
+            } catch (Exception e) {
+                return null;
+            }
         }
 
         /** Paquete del marcador telefónico del sistema, para su icono. */

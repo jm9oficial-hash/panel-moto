@@ -1,7 +1,29 @@
 package com.panelmoto;
 
-/** Retirado en 4.1: el acceso a notificaciones activaba Play Protect. */
-final class MediaListener {
-    private MediaListener() {
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+/** Solo se usa para leer la sesion de musica activa (titulo y controles). */
+public class MediaListener extends NotificationListenerService {
+    public static MediaListener instance;
+
+    @Override
+    public void onListenerConnected() {
+        instance = this;
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        if (instance == this) {
+            instance = null;
+        }
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
     }
 }
