@@ -719,6 +719,20 @@ public class MainActivity extends Activity implements LocationListener {
             });
         }
 
+        /** Paquete del marcador telefónico del sistema, para su icono. */
+        @JavascriptInterface
+        public String getDialerPackage() {
+            try {
+                ResolveInfo ri = getPackageManager().resolveActivity(
+                        new Intent(Intent.ACTION_DIAL), PackageManager.MATCH_DEFAULT_ONLY);
+                if (ri != null && ri.activityInfo != null) {
+                    return ri.activityInfo.packageName;
+                }
+            } catch (Exception ignored) {
+            }
+            return "";
+        }
+
         /** Guarda los accesos de la barra lateral elegidos en el panel. */
         @JavascriptInterface
         public void setDockApps(final String json) {

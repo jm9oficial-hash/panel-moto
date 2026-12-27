@@ -52,6 +52,8 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
@@ -330,6 +332,9 @@ a { color: inherit; text-decoration: none; }
 .fuel-row { display: flex; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
 .fuel-alert { background: #b45309; color: #fff; border-radius: 12px; padding: 10px 12px; font-weight: 700; }
 .fuel-alert[hidden] { display: none; }
+#fuel-sheet { overflow-y: auto; }
+#fuel-sheet > * { flex: 0 0 auto; }
+#fuel-sheet .fuel-list { overflow-y: visible; }
 .trips-list { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .trip-card { display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
 .trip-thumb { width: 120px; height: 76px; flex: 0 0 auto; border-radius: 12px; }
@@ -699,7 +704,8 @@ a { color: inherit; text-decoration: none; }
     ["com.google.android.apps.maps", "com.waze"],
     ["com.spotify.music", "com.google.android.apps.youtube.music",
      "com.google.android.apps.podcasts", "com.google.android.youtube"],
-    ["com.whatsapp", "org.telegram.messenger", "com.facebook.orca"]
+    ["com.whatsapp", "org.telegram.messenger", "com.facebook.orca",
+     "com.google.android.apps.messaging", "com.samsung.android.messaging"]
   ];
   var dockApps = [];
   try { dockApps = JSON.parse(localStorage.getItem(DOCK_KEY) || "[]"); if (!Array.isArray(dockApps)) dockApps = []; } catch (e) { dockApps = []; }
@@ -1573,6 +1579,13 @@ a { color: inherit; text-decoration: none; }
   });
   $("dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
   $("dock-dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
+  if (native && window.Android.getDialerPackage) {
+    try {
+      var dialerPkg = window.Android.getDialerPackage();
+      var dialerIcon = dialerPkg ? window.Android.getAppIcon(dialerPkg) : "";
+      if (dialerIcon) $("dock-dial").innerHTML = '<img alt="" src="data:image/png;base64,' + dialerIcon + '">';
+    } catch (e) {}
+  }
 
   /* Saved places, kept in this device's storage; the add form hides behind the + button */
   var KEY = "panelmoto.places", places = [];

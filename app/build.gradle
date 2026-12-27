@@ -10,8 +10,8 @@ android {
         applicationId 'com.panelmoto'
         minSdk 24
         targetSdk 35
-        versionCode 22
-        versionName '3.1'
+        versionCode 23
+        versionName '3.2'
     }
 
     // Firma fija: en GitHub Actions la llave llega por secretos y todas las
