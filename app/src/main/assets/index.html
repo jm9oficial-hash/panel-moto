@@ -779,6 +779,7 @@ a { color: inherit; text-decoration: none; }
 
   /* Speed, trip distance and heading, pushed by MainActivity */
   var lastTotalDist = null, baseDist = null, accumDist = 0, maxSpeed = 0;
+  var moveSince = 0, moveDist = null, stillSince = 0, lastKmh = 0, manualHold = false;
   function tripDistM() {
     var d = accumDist;
     if (timer && baseDist !== null && lastTotalDist !== null) d += Math.max(0, lastTotalDist - baseDist);
@@ -811,6 +812,29 @@ a { color: inherit; text-decoration: none; }
       gps.textContent = "GPS activo" + heading;
       gps.className = "gps";
       if (timer && kmh > maxSpeed) maxSpeed = kmh;
+      /* Viaje automático: arranca con movimiento sostenido (un pico suelto
+         no basta) y se pausa tras 3 min detenido. Si pausas a mano en
+         movimiento, no se reanuda hasta que te detengas. */
+      lastKmh = kmh;
+      var nowMs = Date.now();
+      if (kmh < 5) manualHold = false;
+      if (!timer && !manualHold && kmh >= 8) {
+        if (!moveSince) { moveSince = nowMs; moveDist = lastTotalDist; }
+        else if (nowMs - moveSince >= 3000) {
+          var since = moveSince, dist0 = moveDist;
+          moveSince = 0; moveDist = null;
+          toggle.click();
+          /* Retroactivo: cuenta desde que empezó el movimiento */
+          startedAt = since;
+          if (dist0 !== null) baseDist = dist0;
+          if (kmh > maxSpeed) maxSpeed = kmh;
+          paint();
+        }
+      } else if (kmh < 5) { moveSince = 0; moveDist = null; }
+      if (timer && kmh < 2) {
+        if (!stillSince) stillSince = nowMs;
+        else if (nowMs - stillSince >= 180000) { stillSince = 0; toggle.click(); }
+      } else stillSince = 0;
     }
     paintStats();
   };
@@ -882,6 +906,7 @@ a { color: inherit; text-decoration: none; }
   function paint() { tripEl.textContent = fmt(elapsed + (timer ? Date.now() - startedAt : 0)); paintStats(); }
   toggle.addEventListener("click", function () {
     if (timer) {
+      if (lastKmh >= 8) manualHold = true;
       elapsed += Date.now() - startedAt;
       if (baseDist !== null && lastTotalDist !== null) accumDist += Math.max(0, lastTotalDist - baseDist);
       baseDist = null;
@@ -894,6 +919,7 @@ a { color: inherit; text-decoration: none; }
   });
   $("trip-reset").addEventListener("click", function () {
     clearInterval(timer); timer = null; elapsed = 0;
+    moveSince = 0; moveDist = null; stillSince = 0; manualHold = false;
     accumDist = 0; baseDist = null; maxSpeed = 0;
     toggle.textContent = "Iniciar"; paint();
   });
