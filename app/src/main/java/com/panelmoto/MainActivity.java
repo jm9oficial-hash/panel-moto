@@ -302,8 +302,9 @@ public class MainActivity extends Activity implements LocationListener {
         }
         float bearing = location.hasBearing() && kmh > 5f ? location.getBearing() : -1f;
         js(String.format(Locale.US,
-                "window.onSpeed && window.onSpeed(%.1f, %.1f, %.1f)",
-                kmh, totalDistanceM, bearing));
+                "window.onSpeed && window.onSpeed(%.1f, %.1f, %.1f, %.6f, %.6f, %.1f)",
+                kmh, totalDistanceM, bearing,
+                location.getLatitude(), location.getLongitude(), accuracy));
     }
 
     private final Runnable batteryCheck = new Runnable() {
