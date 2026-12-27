@@ -50,6 +50,8 @@ public class MainActivity extends Activity implements LocationListener {
     private long lastFix = 0;
     private Location lastLocation = null;
     private double totalDistanceM = 0;
+    private float smoothedKmh = 0f;
+    private boolean hasSmoothed = false;
     private WindowManager windowManager;
     private TextView overlayButton;
     private WindowManager.LayoutParams overlayParams;
@@ -171,15 +173,33 @@ public class MainActivity extends Activity implements LocationListener {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_LOCATION);
             return;
         }
-        if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+        boolean gpsOn = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        boolean netOn = locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        if (!gpsOn && !netOn) {
             js("window.onGpsState && window.onGpsState('Activa el GPS del móvil')");
             return;
         }
         try {
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this);
+            if (gpsOn) {
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, this);
+            }
+            if (netOn) {
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000L, 0f, this);
+            }
             listening = true;
             lastFix = System.currentTimeMillis();
             handler.postDelayed(staleCheck, 2000);
+            // Arranque rápido con la última ubicación conocida mientras llega la primera lectura.
+            Location last = null;
+            if (gpsOn) {
+                last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            }
+            if (last == null && netOn) {
+                last = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            }
+            if (last != null && System.currentTimeMillis() - last.getTime() < 120000) {
+                onLocationChanged(last);
+            }
         } catch (SecurityException e) {
             js("window.onGpsState && window.onGpsState('Permiso de ubicación denegado')");
         }
@@ -207,20 +227,54 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     public void onLocationChanged(Location location) {
-        lastFix = System.currentTimeMillis();
-        float kmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
-        if (kmh < 2f) {
-            kmh = 0f;
+        float accuracy = location.hasAccuracy() ? location.getAccuracy() : 999f;
+        boolean fromGps = LocationManager.GPS_PROVIDER.equals(location.getProvider());
+        // Lecturas de red muy imprecisas solo sirven si no hay GPS todavía.
+        if (!fromGps && lastLocation != null
+                && LocationManager.GPS_PROVIDER.equals(lastLocation.getProvider())
+                && System.currentTimeMillis() - lastFix < 4000) {
+            return;
         }
-        // Distancia acumulada: solo en movimiento y sin saltos imposibles del GPS.
-        if (lastLocation != null && kmh >= 3f) {
+        lastFix = System.currentTimeMillis();
+
+        float rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
+        // Sin velocidad del sensor: estimar por desplazamiento entre lecturas buenas.
+        if (!location.hasSpeed() && lastLocation != null) {
+            long dt = location.getTime() - lastLocation.getTime();
+            if (dt >= 400 && dt <= 3000 && accuracy <= 25f) {
+                rawKmh = lastLocation.distanceTo(location) / (dt / 1000f) * 3.6f;
+            }
+        }
+        // Zona muerta: parado o casi parado marca 0, sin deriva de interiores.
+        if (rawKmh < 4f || accuracy > 40f) {
+            rawKmh = 0f;
+        }
+        // Suavizado: la aguja no salta con cada lectura.
+        if (!hasSmoothed) {
+            smoothedKmh = rawKmh;
+            hasSmoothed = true;
+        } else if (rawKmh == 0f) {
+            smoothedKmh = smoothedKmh * 0.4f;
+            if (smoothedKmh < 2f) {
+                smoothedKmh = 0f;
+            }
+        } else {
+            smoothedKmh = smoothedKmh * 0.55f + rawKmh * 0.45f;
+        }
+        float kmh = smoothedKmh < 2f ? 0f : smoothedKmh;
+
+        // Distancia acumulada: solo en movimiento claro, con buena precisión
+        // y sin saltos imposibles del GPS.
+        if (lastLocation != null && rawKmh >= 5f && accuracy <= 25f) {
             float delta = lastLocation.distanceTo(location);
             if (delta > 0 && delta < 100f) {
                 totalDistanceM += delta;
             }
         }
-        lastLocation = location;
-        float bearing = location.hasBearing() ? location.getBearing() : -1f;
+        if (accuracy <= 50f) {
+            lastLocation = location;
+        }
+        float bearing = location.hasBearing() && kmh > 5f ? location.getBearing() : -1f;
         js(String.format(Locale.US,
                 "window.onSpeed && window.onSpeed(%.1f, %.1f, %.1f)",
                 kmh, totalDistanceM, bearing));
