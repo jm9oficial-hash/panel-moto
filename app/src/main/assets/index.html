@@ -390,6 +390,14 @@ a { color: inherit; text-decoration: none; }
   </div>
 </main>
 
+
+<div class="drawer" id="drawer" hidden role="dialog" aria-label="Todas las aplicaciones">
+  <div class="drawer-head">
+    <input id="drawer-search" type="text" placeholder="Buscar aplicación…" autocomplete="off" aria-label="Buscar aplicación">
+    <button class="btn" id="drawer-close" type="button">Cerrar</button>
+  </div>
+  <div class="drawer-grid" id="drawer-grid"></div>
+</div>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -454,6 +462,7 @@ a { color: inherit; text-decoration: none; }
 
 
   /* Cajón de apps del launcher */
+  try {
   var drawer = $("drawer"), drawerGrid = $("drawer-grid"), drawerSearch = $("drawer-search");
   var allApps = null;
   function renderDrawer(filter) {
@@ -507,6 +516,7 @@ a { color: inherit; text-decoration: none; }
   if (window.Android && Android.isDefaultHome) {
     window.onHomeState(Android.isDefaultHome());
   }
+  } catch (e) { /* el launcher es opcional; el panel sigue */ }
 
   /* Speed, trip distance and heading, pushed by MainActivity */
   var lastTotalDist = null, baseDist = null, accumDist = 0, maxSpeed = 0;
@@ -710,12 +720,5 @@ a { color: inherit; text-decoration: none; }
 })();
 </script>
 
-<div class="drawer" id="drawer" hidden role="dialog" aria-label="Todas las aplicaciones">
-  <div class="drawer-head">
-    <input id="drawer-search" type="text" placeholder="Buscar aplicación…" autocomplete="off" aria-label="Buscar aplicación">
-    <button class="btn" id="drawer-close" type="button">Cerrar</button>
-  </div>
-  <div class="drawer-grid" id="drawer-grid"></div>
-</div>
 </body>
 </html>
