@@ -10,13 +10,36 @@ android {
         applicationId 'com.panelmoto'
         minSdk 24
         targetSdk 35
-        versionCode 5
-        versionName '1.4'
+        versionCode 6
+        versionName '1.5'
+    }
+
+    // Firma fija: en GitHub Actions la llave llega por secretos y todas las
+    // versiones quedan firmadas igual, para actualizar sin desinstalar.
+    signingConfigs {
+        fixed {
+            def ksPath = System.getenv('PANELMOTO_KEYSTORE')
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv('PANELMOTO_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PANELMOTO_KEY_ALIAS')
+                keyPassword System.getenv('PANELMOTO_KEY_PASSWORD')
+                storeType 'PKCS12'
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (System.getenv('PANELMOTO_KEYSTORE')) {
+                signingConfig signingConfigs.fixed
+            }
+        }
         release {
             minifyEnabled false
+            if (System.getenv('PANELMOTO_KEYSTORE')) {
+                signingConfig signingConfigs.fixed
+            }
         }
     }
 
