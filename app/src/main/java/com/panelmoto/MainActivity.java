@@ -3,6 +3,8 @@ package com.panelmoto;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationListener;
@@ -39,6 +41,8 @@ public class MainActivity extends Activity implements LocationListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean listening = false;
     private long lastFix = 0;
+    private Location lastLocation = null;
+    private double totalDistanceM = 0;
 
     private final Runnable staleCheck = new Runnable() {
         @Override
@@ -89,6 +93,8 @@ public class MainActivity extends Activity implements LocationListener {
         super.onResume();
         web.onResume();
         startLocation();
+        sendBattery();
+        handler.postDelayed(batteryCheck, 30000);
     }
 
     @Override
@@ -125,6 +131,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        handler.removeCallbacks(batteryCheck);
         stopLocation();
         web.onPause();
         super.onPause();
@@ -188,12 +195,50 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     public void onLocationChanged(Location location) {
         lastFix = System.currentTimeMillis();
-        if (location.hasSpeed()) {
-            float kmh = location.getSpeed() * 3.6f;
-            if (kmh < 2f) {
-                kmh = 0f;
+        float kmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
+        if (kmh < 2f) {
+            kmh = 0f;
+        }
+        // Distancia acumulada: solo en movimiento y sin saltos imposibles del GPS.
+        if (lastLocation != null && kmh >= 3f) {
+            float delta = lastLocation.distanceTo(location);
+            if (delta > 0 && delta < 100f) {
+                totalDistanceM += delta;
             }
-            js(String.format(Locale.US, "window.onSpeed && window.onSpeed(%.1f)", kmh));
+        }
+        lastLocation = location;
+        float bearing = location.hasBearing() ? location.getBearing() : -1f;
+        js(String.format(Locale.US,
+                "window.onSpeed && window.onSpeed(%.1f, %.1f, %.1f)",
+                kmh, totalDistanceM, bearing));
+    }
+
+    private final Runnable batteryCheck = new Runnable() {
+        @Override
+        public void run() {
+            sendBattery();
+            handler.postDelayed(this, 30000);
+        }
+    };
+
+    private void sendBattery() {
+        try {
+            Intent battery = registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) {
+                return;
+            }
+            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL;
+            if (level >= 0 && scale > 0) {
+                int pct = Math.round(level * 100f / scale);
+                js("window.onBattery && window.onBattery(" + pct + ", " + charging + ")");
+            }
+        } catch (Exception ignored) {
+            // Sin dato de batería el panel sigue funcionando.
         }
     }
 

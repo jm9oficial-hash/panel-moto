@@ -99,7 +99,11 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* Velocidad: el número manda, dimensionado por alto de pantalla */
-.speed-panel { display: grid; align-content: center; }
+.speed-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: 14px; }
+.stats { display: grid; grid-template-columns: auto auto; gap: 8px 16px; align-content: center; }
+.stat .label { margin: 0; }
+.stat-val { font-family: var(--font-display); font-weight: 700; font-size: min(6vh, 30px); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-val small { font-size: 0.5em; color: var(--muted); font-weight: 600; }
 .speed-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .speed-val {
   font-family: var(--font-display);
@@ -125,7 +129,7 @@ a { color: inherit; text-decoration: none; }
   white-space: nowrap;
 }
 .time small { font-size: 0.34em; font-weight: 500; margin-left: 5px; color: var(--muted); }
-.date { color: var(--muted); font-size: 13px; text-transform: capitalize; margin-top: 2px; }
+.date { color: var(--muted); font-size: 12px; text-transform: capitalize; margin-top: 2px; white-space: nowrap; }
 .toggles { display: flex; flex-direction: column; gap: 8px; }
 .chip {
   min-height: 40px;
@@ -142,7 +146,9 @@ a { color: inherit; text-decoration: none; }
 .hint { margin: 8px 0 0; font-size: 13px; color: var(--warn); }
 
 /* Cronómetro de viaje */
-.trip-panel { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trip-panel { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.trip-panel .btn { padding: 0 14px; }
+.btn.icon-only { padding: 0; width: 48px; font-size: 20px; }
 .trip-time {
   font-family: var(--font-display);
   font-weight: 700;
@@ -274,12 +280,20 @@ a { color: inherit; text-decoration: none; }
 <main class="app">
   <div class="col col-info">
     <section class="panel speed-panel native-only" aria-label="Velocidad" hidden>
-      <p class="label">Velocidad</p>
-      <div class="speed-row">
-        <span class="speed-val" id="speed">--</span>
-        <span class="speed-unit">km/h</span>
+      <div>
+        <p class="label">Velocidad</p>
+        <div class="speed-row">
+          <span class="speed-val" id="speed">--</span>
+          <span class="speed-unit">km/h</span>
+        </div>
+        <p class="gps" id="gps">Esperando señal GPS</p>
       </div>
-      <p class="gps" id="gps">Esperando señal GPS</p>
+      <div class="stats" aria-label="Datos del viaje">
+        <div class="stat"><p class="label">Distancia</p><div class="stat-val" id="stat-dist">0.00 <small>km</small></div></div>
+        <div class="stat"><p class="label">Promedio</p><div class="stat-val" id="stat-avg">-- <small>km/h</small></div></div>
+        <div class="stat"><p class="label">Máxima</p><div class="stat-val" id="stat-max">-- <small>km/h</small></div></div>
+        <div class="stat"><p class="label">Batería</p><div class="stat-val" id="stat-batt">--</div></div>
+      </div>
     </section>
 
     <section class="panel clock" aria-label="Hora">
@@ -287,9 +301,8 @@ a { color: inherit; text-decoration: none; }
         <div class="time" id="time">--:--</div>
         <div class="date" id="date"></div>
       </div>
-      <div class="toggles">
-        <button class="chip web-only" id="wake" type="button" aria-pressed="false">Pantalla encendida</button>
-        <button class="chip" id="theme" type="button" aria-pressed="false">Modo noche</button>
+      <div class="toggles web-only">
+        <button class="chip" id="wake" type="button" aria-pressed="false">Pantalla encendida</button>
       </div>
     </section>
     <p class="hint web-only" id="wake-hint" hidden>Este navegador no permitió mantener la pantalla encendida. Actívalo en los ajustes del móvil: Pantalla &gt; Tiempo de espera.</p>
@@ -301,7 +314,7 @@ a { color: inherit; text-decoration: none; }
       </div>
       <div class="row">
         <button class="btn primary" id="trip-toggle" type="button">Iniciar</button>
-        <button class="btn" id="trip-reset" type="button">Reiniciar</button>
+        <button class="btn icon-only" id="trip-reset" type="button" aria-label="Reiniciar viaje" title="Reiniciar viaje">&#8635;</button>
       </div>
     </section>
   </div>
@@ -372,18 +385,44 @@ a { color: inherit; text-decoration: none; }
     Array.prototype.forEach.call(document.querySelectorAll(".web-only"), function (el) { el.hidden = true; });
   }
 
-  /* Speed and GPS state, pushed by MainActivity */
-  window.onSpeed = function (kmh) {
+  /* Speed, trip distance and heading, pushed by MainActivity */
+  var lastTotalDist = null, baseDist = null, accumDist = 0, maxSpeed = 0;
+  function tripDistM() {
+    var d = accumDist;
+    if (timer && baseDist !== null && lastTotalDist !== null) d += Math.max(0, lastTotalDist - baseDist);
+    return d;
+  }
+  function paintStats() {
+    var km = tripDistM() / 1000;
+    $("stat-dist").innerHTML = km.toFixed(2) + " <small>km</small>";
+    var ms = elapsed + (timer ? Date.now() - startedAt : 0);
+    $("stat-avg").innerHTML = (ms > 5000 && km > 0.01)
+      ? Math.round(km / (ms / 3600000)) + " <small>km/h</small>" : "-- <small>km/h</small>";
+    $("stat-max").innerHTML = maxSpeed > 0
+      ? Math.round(maxSpeed) + " <small>km/h</small>" : "-- <small>km/h</small>";
+  }
+  var CARDINALS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+  window.onSpeed = function (kmh, totalDistM, bearing) {
     var gps = $("gps");
+    if (typeof totalDistM === "number") lastTotalDist = totalDistM;
     if (kmh === null || kmh === undefined) {
       $("speed").textContent = "--";
       gps.textContent = "Sin señal GPS";
       gps.className = "gps warn";
     } else {
       $("speed").textContent = String(Math.round(kmh));
-      gps.textContent = "GPS activo";
+      var heading = "";
+      if (typeof bearing === "number" && bearing >= 0 && kmh > 5) {
+        heading = " · " + CARDINALS[Math.round(bearing / 45) % 8] + " " + Math.round(bearing) + "°";
+      }
+      gps.textContent = "GPS activo" + heading;
       gps.className = "gps";
+      if (timer && kmh > maxSpeed) maxSpeed = kmh;
     }
+    paintStats();
+  };
+  window.onBattery = function (level, charging) {
+    $("stat-batt").innerHTML = level + " <small>%" + (charging ? " cargando" : "") + "</small>";
   };
   window.onGpsState = function (msg) {
     $("speed").textContent = "--";
@@ -403,22 +442,19 @@ a { color: inherit; text-decoration: none; }
   setInterval(tick, 1000);
 
   /* Theme toggle (follows the system until pressed); chip and tile stay in sync */
-  var themeBtn = $("theme"), themeTile = $("theme-tile"), themeTileLabel = $("theme-tile-label");
+  var themeTile = $("theme-tile"), themeTileLabel = $("theme-tile-label");
   function isDark() {
     return root.getAttribute("data-theme") === "dark" ||
       (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
   }
   function paintTheme() {
     var dark = isDark();
-    themeBtn.setAttribute("aria-pressed", String(dark));
-    themeBtn.textContent = dark ? "Modo día" : "Modo noche";
     themeTileLabel.textContent = dark ? "Modo día" : "Modo noche";
   }
   function toggleTheme() {
     root.setAttribute("data-theme", isDark() ? "light" : "dark");
     paintTheme();
   }
-  themeBtn.addEventListener("click", toggleTheme);
   themeTile.addEventListener("click", toggleTheme);
   paintTheme();
 
@@ -450,14 +486,23 @@ a { color: inherit; text-decoration: none; }
     var ss = String(s % 60).padStart(2, "0");
     return hh + ":" + mm + ":" + ss;
   }
-  function paint() { tripEl.textContent = fmt(elapsed + (timer ? Date.now() - startedAt : 0)); }
+  function paint() { tripEl.textContent = fmt(elapsed + (timer ? Date.now() - startedAt : 0)); paintStats(); }
   toggle.addEventListener("click", function () {
-    if (timer) { elapsed += Date.now() - startedAt; clearInterval(timer); timer = null; toggle.textContent = "Continuar"; }
-    else { startedAt = Date.now(); timer = setInterval(paint, 500); toggle.textContent = "Pausar"; }
+    if (timer) {
+      elapsed += Date.now() - startedAt;
+      if (baseDist !== null && lastTotalDist !== null) accumDist += Math.max(0, lastTotalDist - baseDist);
+      baseDist = null;
+      clearInterval(timer); timer = null; toggle.textContent = "Continuar";
+    } else {
+      startedAt = Date.now(); baseDist = lastTotalDist;
+      timer = setInterval(paint, 500); toggle.textContent = "Pausar";
+    }
     paint();
   });
   $("trip-reset").addEventListener("click", function () {
-    clearInterval(timer); timer = null; elapsed = 0; toggle.textContent = "Iniciar"; paint();
+    clearInterval(timer); timer = null; elapsed = 0;
+    accumDist = 0; baseDist = null; maxSpeed = 0;
+    toggle.textContent = "Iniciar"; paint();
   });
 
   /* Destination */
