@@ -352,9 +352,9 @@ a { color: inherit; text-decoration: none; }
   <aside class="dock" aria-label="Barra lateral">
     <div class="dock-time" id="dock-time">--:--</div>
     <div class="dock-batt" id="dock-batt">--%</div>
-    <button class="dock-btn" type="button" data-dock-pkg="com.google.android.apps.maps" data-dock-url="https://www.google.com/maps" aria-label="Mapas"><span>🗺️</span></button>
-    <button class="dock-btn" type="button" data-dock-pkg="com.spotify.music" data-dock-url="https://open.spotify.com" aria-label="Spotify"><span>🎵</span></button>
-    <button class="dock-btn" type="button" data-dock-pkg="com.whatsapp" data-dock-url="https://web.whatsapp.com" aria-label="WhatsApp"><span>💬</span></button>
+    <button class="dock-btn" type="button" data-dock-slot="0" data-dock-symbol="🗺️" aria-label="Mapas"><span>🗺️</span></button>
+    <button class="dock-btn" type="button" data-dock-slot="1" data-dock-symbol="🎵" aria-label="Música"><span>🎵</span></button>
+    <button class="dock-btn" type="button" data-dock-slot="2" data-dock-symbol="💬" aria-label="Mensajes"><span>💬</span></button>
     <button class="dock-btn" type="button" id="dock-dial" aria-label="Teléfono"><span>📞</span></button>
     <div class="dock-spacer"></div>
     <button class="dock-btn dock-apps" type="button" id="dock-apps" aria-label="Todas las aplicaciones">▦</button>
@@ -585,7 +585,7 @@ a { color: inherit; text-decoration: none; }
   /* Cajón de apps del launcher */
   try {
   var drawer = $("drawer"), drawerGrid = $("drawer-grid"), drawerSearch = $("drawer-search");
-  var allApps = null, pickSlot = null;
+  var allApps = null, pickSlot = null, pickDockSlot = null;
 
   /* Favoritos editables tipo Nova: mantener presionada una tarjeta para cambiarla */
   var FAV_KEY = "panelmoto.favs.v1", favs = [];
@@ -646,7 +646,11 @@ a { color: inherit; text-decoration: none; }
       btn.appendChild(label);
       btn.addEventListener("click", function () {
         drawer.hidden = true;
-        if (pickSlot !== null) {
+        if (pickDockSlot !== null) {
+          dockApps[pickDockSlot] = { pkg: app.pkg, name: app.name };
+          saveDockApps(); applyDockApps();
+          pickDockSlot = null;
+        } else if (pickSlot !== null) {
           favs[pickSlot] = { pkg: app.pkg, name: app.name };
           try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
           applyFav(pickSlot);
@@ -664,6 +668,7 @@ a { color: inherit; text-decoration: none; }
   function openDrawer(slot) {
     if (!window.Android || !Android.getLaunchableApps) return;
     pickSlot = (typeof slot === "number") ? slot : null;
+    pickDockSlot = null;
     try { allApps = JSON.parse(Android.getLaunchableApps()); } catch (e) { allApps = []; }
     drawerSearch.value = "";
     drawerSearch.placeholder = pickSlot !== null
@@ -673,7 +678,94 @@ a { color: inherit; text-decoration: none; }
   }
   $("apps-chip").addEventListener("click", function () { openDrawer(null); });
   $("dock-apps").addEventListener("click", function () { openDrawer(null); });
-  $("drawer-close").addEventListener("click", function () { drawer.hidden = true; pickSlot = null; });
+
+  /* Accesos de la barra lateral elegibles: mantener presionado un acceso
+     para cambiarlo por cualquier app instalada; se guarda y la barra
+     flotante usa los mismos. Si el acceso por defecto no esta instalado
+     (p. ej. Spotify o WhatsApp), se elige solo la primera alternativa
+     instalada de su tipo. */
+  var DOCK_KEY = "panelmoto.dock.v1";
+  var DOCK_URLS = {
+    "com.google.android.apps.maps": "https://www.google.com/maps",
+    "com.waze": "https://www.waze.com/live-map",
+    "com.spotify.music": "https://open.spotify.com",
+    "com.google.android.apps.youtube.music": "https://music.youtube.com",
+    "com.google.android.apps.podcasts": "https://podcasts.google.com",
+    "com.whatsapp": "https://web.whatsapp.com",
+    "org.telegram.messenger": "https://web.telegram.org",
+    "com.facebook.orca": "https://www.messenger.com"
+  };
+  var DOCK_CANDIDATES = [
+    ["com.google.android.apps.maps", "com.waze"],
+    ["com.spotify.music", "com.google.android.apps.youtube.music",
+     "com.google.android.apps.podcasts", "com.google.android.youtube"],
+    ["com.whatsapp", "org.telegram.messenger", "com.facebook.orca"]
+  ];
+  var dockApps = [];
+  try { dockApps = JSON.parse(localStorage.getItem(DOCK_KEY) || "[]"); if (!Array.isArray(dockApps)) dockApps = []; } catch (e) { dockApps = []; }
+  var installedPkgs = {};
+  try {
+    JSON.parse(Android.getLaunchableApps()).forEach(function (a) { installedPkgs[a.pkg] = a.name; });
+  } catch (e) {}
+  for (var ds = 0; ds < 3; ds++) {
+    if (!dockApps[ds] || !installedPkgs[dockApps[ds].pkg]) {
+      var chosen = null;
+      for (var dc = 0; dc < DOCK_CANDIDATES[ds].length; dc++) {
+        if (installedPkgs[DOCK_CANDIDATES[ds][dc]]) { chosen = DOCK_CANDIDATES[ds][dc]; break; }
+      }
+      dockApps[ds] = chosen
+        ? { pkg: chosen, name: installedPkgs[chosen] }
+        : { pkg: DOCK_CANDIDATES[ds][0], name: "" };
+    }
+  }
+  function saveDockApps() {
+    try { localStorage.setItem(DOCK_KEY, JSON.stringify(dockApps)); } catch (e) {}
+    if (window.Android && Android.setDockApps) {
+      try {
+        Android.setDockApps(JSON.stringify(dockApps.map(function (a) { return a.pkg; })));
+      } catch (e) {}
+    }
+  }
+  function applyDockApps() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-dock-slot]"), function (b) {
+      var slot = +b.getAttribute("data-dock-slot");
+      var app = dockApps[slot];
+      if (!app) return;
+      if (app.name) b.setAttribute("aria-label", app.name);
+      b.title = (app.name || "Acceso") + " · mantén presionado para cambiar";
+      var icon = "";
+      try { icon = Android.getAppIcon(app.pkg); } catch (e) {}
+      b.innerHTML = icon
+        ? '<img alt="" src="data:image/png;base64,' + icon + '">'
+        : "<span>" + b.getAttribute("data-dock-symbol") + "</span>";
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-dock-slot]"), function (b) {
+    var slot = +b.getAttribute("data-dock-slot");
+    var pressTimer = null, longPressed = false;
+    b.addEventListener("pointerdown", function () {
+      longPressed = false;
+      pressTimer = setTimeout(function () {
+        longPressed = true;
+        if (navigator.vibrate) navigator.vibrate(30);
+        openDrawer(null);
+        pickDockSlot = slot;
+        drawerSearch.placeholder = "Elige la app para este acceso de la barra…";
+      }, 550);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
+      b.addEventListener(ev, function () { clearTimeout(pressTimer); });
+    });
+    b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    b.addEventListener("click", function () {
+      if (longPressed) { longPressed = false; return; }
+      var app = dockApps[slot];
+      if (app) Android.openApp(app.pkg, DOCK_URLS[app.pkg] || "");
+    });
+  });
+  applyDockApps();
+  saveDockApps();
+  $("drawer-close").addEventListener("click", function () { drawer.hidden = true; pickSlot = null; pickDockSlot = null; });
 
   /* Gestos tipo Nova: deslizar hacia arriba abre el cajón, hacia abajo lo cierra.
      Con candados para que no se abra solo: el gesto de Home de Android también
@@ -702,7 +794,7 @@ a { color: inherit; text-decoration: none; }
     }
     if (dy < 0 && drawer.hidden) openDrawer(null);
     else if (dy > 0 && !drawer.hidden && drawerGrid.scrollTop === 0) {
-      drawer.hidden = true; pickSlot = null;
+      drawer.hidden = true; pickSlot = null; pickDockSlot = null;
     }
   }, { passive: true });
   drawerSearch.addEventListener("input", function () {
@@ -1480,20 +1572,6 @@ a { color: inherit; text-decoration: none; }
     });
   });
   $("dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
-  /* Barra lateral: iconos reales de cada app y acceso directo */
-  Array.prototype.forEach.call(document.querySelectorAll("[data-dock-pkg]"), function (b) {
-    var pkg = b.getAttribute("data-dock-pkg"), url = b.getAttribute("data-dock-url");
-    if (native && window.Android.getAppIcon) {
-      try {
-        var icon = window.Android.getAppIcon(pkg);
-        if (icon) b.innerHTML = '<img alt="" src="data:image/png;base64,' + icon + '">';
-      } catch (e) {}
-    }
-    b.addEventListener("click", function () {
-      if (native) window.Android.openApp(pkg, url);
-      else window.open(url, "_blank");
-    });
-  });
   $("dock-dial").addEventListener("click", function () { if (native) window.Android.openDialer(); });
 
   /* Saved places, kept in this device's storage; the add form hides behind the + button */

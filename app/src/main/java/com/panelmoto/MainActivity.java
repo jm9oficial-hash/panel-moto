@@ -443,6 +443,38 @@ public class MainActivity extends Activity implements LocationListener {
         }
     }
 
+    /** Accesos elegidos en el panel (guardados); por defecto Mapas/música/mensajes. */
+    private String[] dockPackages() {
+        String[] pkgs = {MAPS_PKG, "com.spotify.music", "com.whatsapp"};
+        try {
+            String saved = getSharedPreferences("panelmoto", MODE_PRIVATE)
+                    .getString("dockApps", null);
+            if (saved != null) {
+                JSONArray arr = new JSONArray(saved);
+                for (int i = 0; i < Math.min(3, arr.length()); i++) {
+                    String pkg = arr.optString(i, "");
+                    if (!pkg.isEmpty()) {
+                        pkgs[i] = pkg;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return pkgs;
+    }
+
+    private String dockFallbackUrl(String pkg) {
+        if ("com.google.android.apps.maps".equals(pkg)) return "https://www.google.com/maps";
+        if ("com.waze".equals(pkg)) return "https://www.waze.com/live-map";
+        if ("com.spotify.music".equals(pkg)) return "https://open.spotify.com";
+        if ("com.google.android.apps.youtube.music".equals(pkg)) return "https://music.youtube.com";
+        if ("com.google.android.apps.podcasts".equals(pkg)) return "https://podcasts.google.com";
+        if ("com.whatsapp".equals(pkg)) return "https://web.whatsapp.com";
+        if ("org.telegram.messenger".equals(pkg)) return "https://web.telegram.org";
+        if ("com.facebook.orca".equals(pkg)) return "https://www.messenger.com";
+        return null;
+    }
+
     private void launchFromDock(String pkg, String fallbackUrl) {
         Intent i = pkg != null ? getPackageManager().getLaunchIntentForPackage(pkg) : null;
         if (i != null) {
@@ -507,7 +539,7 @@ public class MainActivity extends Activity implements LocationListener {
             final LinearLayout full = new LinearLayout(this);
             full.setOrientation(LinearLayout.VERTICAL);
             full.setGravity(Gravity.CENTER_HORIZONTAL);
-            full.setPadding(0, dp(14), 0, dp(10));
+            full.setPadding(0, dp(14), 0, dp(30));
 
             dockTime = new TextView(this);
             dockTime.setTextColor(Color.WHITE);
@@ -526,9 +558,11 @@ public class MainActivity extends Activity implements LocationListener {
             spacerTop.setLayoutParams(new LinearLayout.LayoutParams(dp(1), dp(16)));
             full.addView(spacerTop);
 
-            full.addView(dockIcon(MAPS_PKG, "\uD83D\uDDFA", "https://www.google.com/maps"));
-            full.addView(dockIcon("com.spotify.music", "\uD83C\uDFB5", "https://open.spotify.com"));
-            full.addView(dockIcon("com.whatsapp", "\uD83D\uDCAC", "https://web.whatsapp.com"));
+            String[] dockPkgs = dockPackages();
+            String[] dockSymbols = {"\uD83D\uDDFA", "\uD83C\uDFB5", "\uD83D\uDCAC"};
+            for (int i = 0; i < 3; i++) {
+                full.addView(dockIcon(dockPkgs[i], dockSymbols[i], dockFallbackUrl(dockPkgs[i])));
+            }
 
             // Teléfono: icono del marcador del sistema si se puede resolver.
             String dialerPkg = null;
@@ -553,24 +587,6 @@ public class MainActivity extends Activity implements LocationListener {
             spacer.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             full.addView(spacer);
-
-            TextView home = new TextView(this);
-            home.setText("\u2302");
-            home.setTextColor(Color.WHITE);
-            home.setTextSize(26);
-            home.setGravity(Gravity.CENTER);
-            home.setBackground(roundedBg(Color.argb(235, 10, 132, 255), 14));
-            LinearLayout.LayoutParams homeLp = new LinearLayout.LayoutParams(dp(48), dp(48));
-            homeLp.topMargin = dp(6);
-            homeLp.bottomMargin = dp(6);
-            home.setLayoutParams(homeLp);
-            home.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    bringPanelToFront();
-                }
-            });
-            full.addView(home);
 
             final TextView handle = new TextView(this);
             handle.setText("\u203A");
@@ -598,6 +614,24 @@ public class MainActivity extends Activity implements LocationListener {
                 }
             });
             full.addView(collapse);
+
+            TextView home = new TextView(this);
+            home.setText("\u2302");
+            home.setTextColor(Color.WHITE);
+            home.setTextSize(26);
+            home.setGravity(Gravity.CENTER);
+            home.setBackground(roundedBg(Color.argb(235, 10, 132, 255), 14));
+            LinearLayout.LayoutParams homeLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            homeLp.topMargin = dp(6);
+            homeLp.bottomMargin = dp(6);
+            home.setLayoutParams(homeLp);
+            home.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    bringPanelToFront();
+                }
+            });
+            full.addView(home);
 
             handle.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -680,6 +714,25 @@ public class MainActivity extends Activity implements LocationListener {
                         launch(i);
                     } else {
                         openUrl(fallbackUrl);
+                    }
+                }
+            });
+        }
+
+        /** Guarda los accesos de la barra lateral elegidos en el panel. */
+        @JavascriptInterface
+        public void setDockApps(final String json) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        getSharedPreferences("panelmoto", MODE_PRIVATE)
+                                .edit().putString("dockApps", json).apply();
+                        if (overlayButton != null) {
+                            hideOverlayButton();
+                            showOverlayButton();
+                        }
+                    } catch (Exception ignored) {
                     }
                 }
             });
