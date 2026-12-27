@@ -131,7 +131,7 @@ a { color: inherit; text-decoration: none; }
 }
 .time small { font-size: 0.34em; font-weight: 500; margin-left: 5px; color: var(--muted); }
 .date { color: var(--muted); font-size: 12px; text-transform: capitalize; margin-top: 2px; white-space: nowrap; }
-.weather { font-size: 14px; font-weight: 600; margin-top: 6px; white-space: nowrap; }
+.weather { font-size: 13px; font-weight: 600; margin-top: 6px; white-space: nowrap; }
 .weather .rain { color: var(--muted); font-weight: 500; }
 .weather.alert { color: #ffb340; }
 .toggles { display: flex; flex-direction: column; gap: 8px; }
@@ -332,6 +332,7 @@ a { color: inherit; text-decoration: none; }
       </form>
       <div class="places-row">
         <div class="places" id="places"></div>
+        <button class="chip native-only" id="overlay-chip" type="button" hidden>Botón flotante: activar</button>
         <button class="add-toggle" id="add-toggle" type="button" aria-label="Guardar un lugar" aria-expanded="false">+</button>
       </div>
       <form class="add" id="add-form" hidden>
@@ -413,7 +414,7 @@ a { color: inherit; text-decoration: none; }
       var temp = Math.round(cur.temperature_2m);
       var desc = WEATHER_CODES[cur.weather_code] || "Clima";
       el.innerHTML = temp + "°C " + desc
-        + ' <span class="rain">· Lluvia ' + maxProb + '% en 4 h'
+        + ' <span class="rain">· Lluvia ' + maxProb + '% 4h'
         + (cur.wind_speed_10m ? " · Viento " + Math.round(cur.wind_speed_10m) + " km/h" : "")
         + "</span>"
         + (alert ? " · ALERTA DE LLUVIA" : "");
@@ -429,10 +430,11 @@ a { color: inherit; text-decoration: none; }
   /* Botón flotante de regreso (permiso de mostrar sobre otras apps) */
   var overlayChip = $("overlay-chip");
   window.onOverlayState = function (granted) {
+    if (!overlayChip) return;
     overlayChip.textContent = granted ? "Botón flotante: activo" : "Botón flotante: activar";
     overlayChip.setAttribute("aria-pressed", String(!!granted));
   };
-  overlayChip.addEventListener("click", function () {
+  if (overlayChip) overlayChip.addEventListener("click", function () {
     if (window.Android && Android.requestOverlay) Android.requestOverlay();
   });
   if (window.Android && Android.overlayGrantedJs) {
