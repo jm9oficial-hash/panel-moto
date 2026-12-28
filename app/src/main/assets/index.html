@@ -277,6 +277,21 @@ a { color: inherit; text-decoration: none; }
   font-size: 19px; font-weight: 800; cursor: pointer; box-shadow: 0 2px 10px rgba(15,23,42,.18);
   display: grid; place-items: center; }
 .map-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.nav-banner { position: absolute; left: 10px; right: 64px; top: 116px; z-index: 6;
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px;
+  background: #14532d; color: #fff; box-shadow: 0 6px 24px rgba(15,23,42,.35); }
+.nav-banner[hidden], .nav-bar[hidden] { display: none; }
+#nav-arrow { font-size: 34px; line-height: 1; flex: 0 0 auto; }
+#nav-main { font-size: min(21px, 4.6vh); font-weight: 800; line-height: 1.15; }
+#nav-sub { font-size: 12.5px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-bar { position: absolute; left: 10px; right: 64px; bottom: 56px; z-index: 6;
+  display: flex; align-items: center; gap: 8px; }
+#nav-eta { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 999px; font-weight: 800;
+  font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 2px 10px rgba(15,23,42,.2); }
+.nav-bar .chip { min-height: 38px; padding: 0 12px; box-shadow: 0 2px 10px rgba(15,23,42,.18);
+  background: color-mix(in srgb, var(--surface) 96%, transparent); }
 .map-attr { position: absolute; left: 8px; bottom: 56px; z-index: 2; font-size: 10px;
   color: rgba(15,23,42,.65); background: rgba(255,255,255,.65); padding: 1px 5px; border-radius: 6px; }
 .dest-panel .add { position: absolute; left: 10px; right: 10px; top: 116px; z-index: 5;
@@ -526,6 +541,19 @@ a { color: inherit; text-decoration: none; }
         <button class="map-btn" id="map-theme" type="button" aria-label="Modo día o noche" title="Modo día o noche">◐</button>
       </div>
       <span class="map-attr">© OpenStreetMap</span>
+      <div class="nav-banner" id="nav-banner" hidden>
+        <span id="nav-arrow">⬆</span>
+        <div style="flex:1;min-width:0">
+          <div id="nav-main">Ruta</div>
+          <div id="nav-sub"></div>
+        </div>
+      </div>
+      <div class="nav-bar" id="nav-bar" hidden>
+        <span id="nav-eta">-- min</span>
+        <button class="chip" id="nav-voice" type="button" aria-label="Voz de indicaciones" aria-pressed="true">🔊</button>
+        <button class="chip" id="nav-maps" type="button">Maps</button>
+        <button class="chip" id="nav-exit" type="button">Salir</button>
+      </div>
       <form class="dest map-overlay map-top" id="dest-form">
         <input id="dest" type="text" placeholder="¿A dónde vamos?" autocomplete="off" aria-label="Destino">
         <a class="btn primary" id="go" href="https://www.google.com/maps" target="_blank" rel="noopener">Navegar</a>
@@ -1593,6 +1621,7 @@ a { color: inherit; text-decoration: none; }
       gps.className = "gps";
       recordPoint(kmh, lat, lng, acc);
       if (window.onLivePosition) window.onLivePosition(lat, lng, bearing, acc);
+      if (window.onNavPosition) window.onNavPosition(lat, lng);
       if (timer && kmh > maxSpeed) maxSpeed = kmh;
       /* Viaje automático: arranca con movimiento sostenido (un pico suelto
          no basta) y se pausa tras 3 min detenido. Si pausas a mano en
@@ -1753,6 +1782,21 @@ a { color: inherit; text-decoration: none; }
     try { ctx.filter = "none"; } catch (e) {}
     function px(lat, lng) {
       return [w / 2 + (mercX(lng) - cx) * S, h / 2 + (mercY(lat) - cy) * S];
+    }
+    if (typeof nav !== "undefined" && nav.active && nav.coords.length > 1) {
+      ctx.lineJoin = ctx.lineCap = "round";
+      [[10, "#ffffff"], [6.5, "#1a73e8"]].forEach(function (st) {
+        ctx.strokeStyle = st[1]; ctx.lineWidth = st[0]; ctx.beginPath();
+        nav.coords.forEach(function (p, i) {
+          var q = px(p[0], p[1]);
+          if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]);
+        });
+        ctx.stroke();
+      });
+      var dq = px(nav.destLat, nav.destLng);
+      ctx.fillStyle = "#dc2626"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(dq[0], dq[1], 8, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(dq[0], dq[1], 3, 0, 7); ctx.fill();
     }
     if (liveMap.trail.length > 1) {
       ctx.lineJoin = ctx.lineCap = "round";
@@ -1962,6 +2006,240 @@ a { color: inherit; text-decoration: none; }
     }
   } catch (e) {}
 
+  /* Navegación esencial en el panel: ruta azul, siguiente giro, ETA,
+     voz y recálculo. Calles y ruta de OpenStreetMap/OSRM; sin tráfico
+     en vivo (eso sigue en Maps/Waze con el botón Maps). */
+  var nav = { active: false, destName: "", destLat: 0, destLng: 0,
+    coords: [], cum: [], steps: [], totalM: 0, totalS: 0,
+    alongM: 0, offSince: 0, recalculating: false, voice: true,
+    announced: {}, arrived: false };
+  function navBanner(main, sub, arrow) {
+    var b = $("nav-banner");
+    if (!b) return;
+    b.hidden = false;
+    $("nav-arrow").textContent = arrow || "⬆";
+    $("nav-main").textContent = main;
+    $("nav-sub").textContent = sub || "";
+  }
+  function speak(text) {
+    if (!nav.voice || !window.speechSynthesis) return;
+    try {
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "es-MX"; u.rate = 1.02;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function fmtDist(m) {
+    if (m < 950) return Math.max(10, Math.round(m / 10) * 10) + " m";
+    return (m / 1000).toFixed(m < 10000 ? 1 : 0) + " km";
+  }
+  function maneuverArrow(step) {
+    var mod = step && step.maneuver ? step.maneuver.modifier : "";
+    var type = step && step.maneuver ? step.maneuver.type : "";
+    if (type === "arrive") return "🏁";
+    if (type === "roundabout" || type === "rotary") return "⟳";
+    if (mod === "left") return "⬅";
+    if (mod === "right") return "➡";
+    if (mod === "slight left") return "↖";
+    if (mod === "slight right") return "↗";
+    if (mod === "sharp left") return "↙";
+    if (mod === "sharp right") return "↘";
+    if (mod === "uturn") return "↩";
+    return "⬆";
+  }
+  function maneuverText(step) {
+    if (!step) return "Sigue derecho";
+    var type = step.maneuver ? step.maneuver.type : "";
+    var mod = step.maneuver ? step.maneuver.modifier : "";
+    var name = step.name ? " por " + step.name : "";
+    if (type === "arrive") return "Llegaste a tu destino";
+    if (type === "depart") return "Sal" + name;
+    if (type === "roundabout" || type === "rotary") {
+      var exit = step.maneuver.exit ? " en la salida " + step.maneuver.exit : "";
+      return "En la glorieta sal" + exit + name;
+    }
+    if (mod === "left") return "Gira a la izquierda" + name;
+    if (mod === "right") return "Gira a la derecha" + name;
+    if (mod === "slight left") return "Mantente a la izquierda" + name;
+    if (mod === "slight right") return "Mantente a la derecha" + name;
+    if (mod === "sharp left") return "Giro cerrado a la izquierda" + name;
+    if (mod === "sharp right") return "Giro cerrado a la derecha" + name;
+    if (mod === "uturn") return "Da vuelta en U" + name;
+    return "Sigue derecho" + name;
+  }
+  function haversineM(lat1, lng1, lat2, lng2) {
+    var R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180,
+      dLng = (lng2 - lng1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function buildRoute(route) {
+    nav.coords = route.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+    nav.cum = [0];
+    for (var i = 1; i < nav.coords.length; i++) {
+      nav.cum.push(nav.cum[i - 1] + haversineM(nav.coords[i - 1][0], nav.coords[i - 1][1],
+        nav.coords[i][0], nav.coords[i][1]));
+    }
+    nav.totalM = route.distance;
+    nav.totalS = route.duration;
+    nav.steps = [];
+    var along = 0;
+    (route.legs || []).forEach(function (leg) {
+      (leg.steps || []).forEach(function (st) {
+        nav.steps.push({ maneuver: st.maneuver, name: st.name || "",
+          distance: st.distance, duration: st.duration, alongM: along,
+          lat: st.maneuver.location[1], lng: st.maneuver.location[0] });
+        along += st.distance;
+      });
+    });
+    nav.alongM = 0; nav.announced = {}; nav.arrived = false;
+  }
+  function fetchRoute(fromLat, fromLng) {
+    var url = "https://router.project-osrm.org/route/v1/driving/" +
+      fromLng + "," + fromLat + ";" + nav.destLng + "," + nav.destLat +
+      "?overview=full&geometries=geojson&steps=true";
+    return fetch(url).then(function (r) { return r.json(); }).then(function (data) {
+      if (!data.routes || !data.routes.length) throw new Error("sin ruta");
+      buildRoute(data.routes[0]);
+    });
+  }
+  function geocode(q) {
+    var m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) return Promise.resolve({ lat: parseFloat(m[1]), lng: parseFloat(m[2]), name: q });
+    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1" +
+      "&countrycodes=mx&accept-language=es" +
+      "&viewbox=-87.05,21.35,-86.65,20.95&bounded=0&q=" +
+      encodeURIComponent(q + ", Cancún, Quintana Roo");
+    return fetch(url).then(function (r) { return r.json(); }).then(function (rows) {
+      if (!rows || !rows.length) throw new Error("no encontrado");
+      return { lat: parseFloat(rows[0].lat), lng: parseFloat(rows[0].lon),
+        name: rows[0].display_name.split(",").slice(0, 2).join(",") };
+    });
+  }
+  window.startNav = function (q) {
+    if (!liveMap.hasFix) {
+      navBanner("Esperando GPS", "Sal a cielo abierto para calcular la ruta", "◎");
+      return;
+    }
+    navBanner("Calculando ruta…", q, "⬆");
+    geocode(q).then(function (dest) {
+      nav.destName = dest.name; nav.destLat = dest.lat; nav.destLng = dest.lng;
+      return fetchRoute(liveMap.lat, liveMap.lng);
+    }).then(function () {
+      nav.active = true; nav.offSince = 0;
+      liveMap.follow = true;
+      var rec = $("map-recenter");
+      if (rec) rec.setAttribute("aria-pressed", "true");
+      $("nav-bar").hidden = false;
+      updateNav(liveMap.lat, liveMap.lng);
+      drawLiveMap();
+      speak("Ruta lista. " + fmtDist(nav.totalM) + ", " +
+        Math.max(1, Math.round(nav.totalS / 60)) + " minutos.");
+    }).catch(function () {
+      nav.active = false;
+      navBanner("No se pudo calcular", "Revisa internet o abre Maps", "⚠");
+      $("nav-bar").hidden = false;
+    });
+  };
+  window.stopNav = function () {
+    nav.active = false; nav.coords = []; nav.steps = [];
+    $("nav-banner").hidden = true;
+    $("nav-bar").hidden = true;
+    if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    drawLiveMap();
+  };
+  function nearestOnRoute(lat, lng) {
+    var best = { dist: 1e12, along: 0 };
+    for (var i = 1; i < nav.coords.length; i++) {
+      var a = nav.coords[i - 1], b = nav.coords[i];
+      var kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+      var ax = (a[1] - lng) * kx, ay = (a[0] - lat) * ky;
+      var bx = (b[1] - lng) * kx, by = (b[0] - lat) * ky;
+      var dx = bx - ax, dy = by - ay;
+      var len2 = dx * dx + dy * dy;
+      var t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+      var px = ax + dx * t, py = ay + dy * t;
+      var d = Math.sqrt(px * px + py * py);
+      if (d < best.dist) {
+        best.dist = d;
+        best.along = nav.cum[i - 1] + (nav.cum[i] - nav.cum[i - 1]) * t;
+      }
+    }
+    return best;
+  }
+  function updateNav(lat, lng) {
+    if (!nav.active || !nav.coords.length) return;
+    var near = nearestOnRoute(lat, lng);
+    nav.alongM = Math.max(nav.alongM - 30, near.along);
+    var remainM = Math.max(0, nav.totalM - nav.alongM);
+    var remainS = nav.totalM > 0 ? nav.totalS * remainM / nav.totalM : 0;
+    var eta = new Date(Date.now() + remainS * 1000);
+    var etaTxt = eta.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+    $("nav-eta").textContent = Math.max(1, Math.round(remainS / 60)) + " min · " +
+      fmtDist(remainM) + " · llegada " + etaTxt;
+    var next = null;
+    for (var i = 0; i < nav.steps.length; i++) {
+      if (nav.steps[i].alongM > nav.alongM + 12) { next = nav.steps[i]; break; }
+    }
+    if (!next) next = nav.steps[nav.steps.length - 1];
+    var toTurn = next ? Math.max(0, next.alongM - nav.alongM) : remainM;
+    var text = maneuverText(next);
+    navBanner(toTurn > 25 ? "En " + fmtDist(toTurn) + " · " + text : text,
+      nav.destName, maneuverArrow(next));
+    if (next) {
+      [300, 100, 30].forEach(function (mark) {
+        var key = next.alongM + "-" + mark;
+        if (toTurn <= mark && toTurn > mark - 90 && !nav.announced[key]) {
+          nav.announced[key] = true;
+          speak((mark === 30 ? "Ahora, " : "En " + fmtDist(toTurn) + ", ") +
+            text.charAt(0).toLowerCase() + text.slice(1));
+        }
+      });
+    }
+    if (remainM < 45 && !nav.arrived) {
+      nav.arrived = true;
+      navBanner("Llegaste a tu destino", nav.destName, "🏁");
+      speak("Llegaste a tu destino");
+      setTimeout(function () { if (nav.arrived) window.stopNav(); }, 12000);
+      return;
+    }
+    if (near.dist > 65 && !nav.recalculating) {
+      if (!nav.offSince) nav.offSince = Date.now();
+      else if (Date.now() - nav.offSince > 5000) {
+        nav.recalculating = true; nav.offSince = 0;
+        navBanner("Recalculando ruta…", "Te saliste de la ruta", "⟳");
+        fetchRoute(lat, lng).then(function () {
+          nav.recalculating = false;
+          speak("Ruta recalculada");
+          updateNav(lat, lng); drawLiveMap();
+        }).catch(function () { nav.recalculating = false; });
+      }
+    } else if (near.dist <= 65) nav.offSince = 0;
+  }
+  window.onNavPosition = function (lat, lng) {
+    if (nav.active) updateNav(lat, lng);
+  };
+  (function () {
+    var exit = $("nav-exit"), maps = $("nav-maps"), voice = $("nav-voice");
+    if (exit) exit.addEventListener("click", function () { window.stopNav(); });
+    if (maps) maps.addEventListener("click", function () {
+      var q = nav.destName || ($("dest") ? $("dest").value.trim() : "");
+      if (native && q) window.Android.navigate(q);
+      else if (q) window.open(dirUrl(q), "_blank");
+    });
+    if (voice) voice.addEventListener("click", function () {
+      nav.voice = !nav.voice;
+      voice.textContent = nav.voice ? "🔊" : "🔇";
+      voice.setAttribute("aria-pressed", String(nav.voice));
+      if (!nav.voice && window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+    });
+  })();
+
   /* Destination */
   function dirUrl(q) {
     return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(q) + "&travelmode=two-wheeler";
@@ -1976,7 +2254,7 @@ a { color: inherit; text-decoration: none; }
     if (!native) return;
     e.preventDefault();
     var q = destInput.value.trim();
-    if (q) { window.Android.navigate(q); }
+    if (q) { window.startNav(q); }
     else { window.Android.openApp("com.google.android.apps.maps", "https://www.google.com/maps"); }
   });
   $("dest-form").addEventListener("submit", function (e) { e.preventDefault(); syncGo(); go.click(); });
@@ -2021,7 +2299,7 @@ a { color: inherit; text-decoration: none; }
       a.addEventListener("click", function (e) {
         if (!native) return;
         e.preventDefault();
-        window.Android.navigate(pl.addr);
+        window.startNav(pl.addr);
       });
       var x = document.createElement("button");
       x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Quitar " + pl.name);
