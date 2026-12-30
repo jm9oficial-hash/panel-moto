@@ -675,6 +675,10 @@ body.navigating .map-side { top: 10px; }
       <button class="btn" id="backup-import" type="button">⬆ Restaurar respaldo</button>
       <span class="gps" id="backup-msg">Lugares, favoritos, gasolina y viajes en un archivo</span>
     </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <button class="btn" id="gsf-id" type="button">ID de registro Google</button>
+      <span class="gps" id="gsf-msg">Temporal: toca para ver y copiar el ID de este teléfono</span>
+    </div>
     <div class="trips-list" id="trips-list"></div>
   </div>
   <div id="replay" hidden>
@@ -1724,6 +1728,18 @@ body.navigating .map-side { top: 10px; }
     });
     imp.addEventListener("click", function () {
       if (native) { try { Android.importBackup(); } catch (e) {} }
+    });
+    var gsfBtn = $("gsf-id"), gsfMsg = $("gsf-msg");
+    if (gsfBtn) gsfBtn.addEventListener("click", function () {
+      if (!native) { gsfMsg.textContent = "Solo funciona dentro de la app."; return; }
+      var id = "";
+      try { id = Android.getGsfId(); } catch (e) { id = "ERROR: " + e.message; }
+      if (id && id.indexOf("ERROR") !== 0) {
+        gsfMsg.textContent = "ID: " + id + " (copiado, pégalo en el registro; no lo compartas en chats)";
+        try { Android.copyText(id); } catch (e) {}
+      } else {
+        gsfMsg.textContent = id || "ERROR: sin respuesta";
+      }
     });
     window.onRestoreBackup = function (json) {
       try {

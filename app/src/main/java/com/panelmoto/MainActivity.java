@@ -1162,6 +1162,52 @@ public class MainActivity extends Activity implements LocationListener {
             });
         }
 
+        /** Lee el ID de Google Services Framework (solo local, no se envía ni se registra). */
+        @JavascriptInterface
+        public String getGsfId() {
+            android.database.Cursor c = null;
+            try {
+                c = getContentResolver().query(
+                        Uri.parse("content://com.google.android.gsf.gservices"),
+                        null, null, new String[]{"android_id"}, null);
+                if (c != null && c.moveToFirst() && c.getColumnCount() >= 2) {
+                    String v = c.getString(1);
+                    if (v != null && !v.trim().isEmpty()) {
+                        try {
+                            return String.valueOf(Long.parseLong(v.trim()));
+                        } catch (NumberFormatException e) {
+                            return v.trim();
+                        }
+                    }
+                }
+                return "ERROR: el proveedor no devolvió el ID";
+            } catch (Exception e) {
+                return "ERROR: " + e.getClass().getSimpleName() +
+                        (e.getMessage() != null ? " - " + e.getMessage() : "");
+            } finally {
+                if (c != null) c.close();
+            }
+        }
+
+        /** Copia texto al portapapeles del teléfono. */
+        @JavascriptInterface
+        public void copyText(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        android.content.ClipboardManager cm =
+                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Panel Moto", text));
+                            Toast.makeText(MainActivity.this, "ID copiado", Toast.LENGTH_SHORT).show();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
         /** Abre el marcador del teléfono. */
         @JavascriptInterface
         public void openDialer() {
