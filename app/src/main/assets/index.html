@@ -1310,6 +1310,7 @@ body.navigating .map-side { top: 10px; }
     }
     session = null;
     try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+    if (window.clearTrail) window.clearTrail();
     return ok;
   }
 
@@ -1745,8 +1746,10 @@ body.navigating .map-side { top: 10px; }
 
   /* Mini mapa en vivo: sigue la posición GPS sobre calles OSM.
      Sin internet queda el fondo esquemático con la flecha. */
-  var liveMap = { lat: 21.1619, lng: -86.8515, bearing: -1, acc: 0, hasFix: false,
+  var liveMap = { lat: 21.1619, lng: -86.8515, posLat: 0, posLng: 0,
+    bearing: -1, rot: 0, headingUp: true, acc: 0, hasFix: false,
     follow: true, zoom: 16, tiles: {}, lastDraw: 0, trail: [] };
+  window.clearTrail = function () { liveMap.trail = []; drawLiveMap(); };
   function drawLiveMap() {
     var cv = $("live-map");
     if (!cv) return;
@@ -1765,8 +1768,15 @@ body.navigating .map-side { top: 10px; }
     var z = liveMap.zoom, S = 256 * Math.pow(2, z);
     var cx = mercX(liveMap.lng), cy = mercY(liveMap.lat);
     var ox = cx * S - w / 2, oy = cy * S - h / 2, n = Math.pow(2, z);
-    var tx0 = Math.floor(ox / 256), tx1 = Math.floor((ox + w) / 256);
-    var ty0 = Math.floor(oy / 256), ty1 = Math.floor((oy + h) / 256);
+    var rot = liveMap.headingUp ? liveMap.rot : 0;
+    var diag = Math.ceil(Math.sqrt(w * w + h * h));
+    var mx = (diag - w) / 2, my = (diag - h) / 2;
+    var tx0 = Math.floor((ox - mx) / 256), tx1 = Math.floor((ox + w + mx) / 256);
+    var ty0 = Math.floor((oy - my) / 256), ty1 = Math.floor((oy + h + my) / 256);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-rot * Math.PI / 180);
+    ctx.translate(-w / 2, -h / 2);
     try { ctx.filter = dark ? "invert(90%) hue-rotate(180deg) brightness(0.9)" : "none"; } catch (e) {}
     for (var tx = tx0; tx <= tx1; tx++) {
       for (var ty = ty0; ty <= ty1; ty++) {
@@ -1805,7 +1815,7 @@ body.navigating .map-side { top: 10px; }
     }
     if (liveMap.trail.length > 1) {
       ctx.lineJoin = ctx.lineCap = "round";
-      [[9, "#ffffff"], [5.5, "#1a73e8"]].forEach(function (st) {
+      [[9, "#ffffff"], [5.5, "#f97316"]].forEach(function (st) {
         ctx.strokeStyle = st[1]; ctx.lineWidth = st[0]; ctx.beginPath();
         liveMap.trail.forEach(function (p, i) {
           var q = px(p[0], p[1]);
@@ -1814,8 +1824,13 @@ body.navigating .map-side { top: 10px; }
         ctx.stroke();
       });
     }
+    ctx.restore();
     if (liveMap.hasFix) {
-      var c = px(liveMap.lat, liveMap.lng);
+      var c0 = px(liveMap.posLat || liveMap.lat, liveMap.posLng || liveMap.lng);
+      var dxr = c0[0] - w / 2, dyr = c0[1] - h / 2;
+      var rr = -rot * Math.PI / 180;
+      var c = [w / 2 + dxr * Math.cos(rr) - dyr * Math.sin(rr),
+               h / 2 + dxr * Math.sin(rr) + dyr * Math.cos(rr)];
       if (liveMap.acc > 0) {
         var mPerPx = 156543.03 * Math.cos(liveMap.lat * Math.PI / 180) / Math.pow(2, z);
         var r = Math.min(70, Math.max(14, liveMap.acc / mPerPx));
@@ -1824,7 +1839,7 @@ body.navigating .map-side { top: 10px; }
       }
       ctx.save();
       ctx.translate(c[0], c[1]);
-      if (liveMap.bearing >= 0) ctx.rotate(liveMap.bearing * Math.PI / 180);
+      if (liveMap.bearing >= 0) ctx.rotate((liveMap.bearing - rot) * Math.PI / 180);
       ctx.fillStyle = "#1a73e8"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(0, -15); ctx.lineTo(10, 11); ctx.lineTo(0, 5); ctx.lineTo(-10, 11);
@@ -1840,7 +1855,12 @@ body.navigating .map-side { top: 10px; }
   window.onLivePosition = function (lat, lng, bearing, acc) {
     if (typeof lat !== "number" || typeof lng !== "number" || !lat || !lng) return;
     liveMap.hasFix = true;
+    liveMap.posLat = lat; liveMap.posLng = lng;
     liveMap.bearing = typeof bearing === "number" ? bearing : -1;
+    if (liveMap.bearing >= 0) {
+      var dRot = ((liveMap.bearing - liveMap.rot + 540) % 360) - 180;
+      liveMap.rot = (liveMap.rot + dRot * 0.35 + 360) % 360;
+    }
     liveMap.acc = typeof acc === "number" ? acc : 0;
     var last = liveMap.trail[liveMap.trail.length - 1];
     if (!last || Math.abs(last[0] - lat) > 0.00008 || Math.abs(last[1] - lng) > 0.00008) {
@@ -1849,7 +1869,7 @@ body.navigating .map-side { top: 10px; }
     }
     if (liveMap.follow) { liveMap.lat = lat; liveMap.lng = lng; }
     var now = Date.now();
-    if (now - liveMap.lastDraw > 900) { liveMap.lastDraw = now; drawLiveMap(); }
+    if (now - liveMap.lastDraw > 400) { liveMap.lastDraw = now; drawLiveMap(); }
   };
   (function () {
     var cv = $("live-map"), rec = $("map-recenter");
@@ -1861,6 +1881,8 @@ body.navigating .map-side { top: 10px; }
     });
     cv.addEventListener("pointermove", function (e) {
       if (!drag) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 14) return;
+      drag.moved = true;
       var S = 256 * Math.pow(2, liveMap.zoom);
       var dx = (e.clientX - drag.x) / S, dy = (e.clientY - drag.y) / S;
       liveMap.lng = (mercX(drag.lng) - dx) * 360 - 180;
@@ -1873,12 +1895,34 @@ body.navigating .map-side { top: 10px; }
       drawLiveMap();
     });
     ["pointerup", "pointercancel"].forEach(function (ev) {
-      cv.addEventListener(ev, function () { drag = null; });
+      cv.addEventListener(ev, function () {
+        if (drag && drag.moved && !liveMap.follow) {
+          setTimeout(function () {
+            if (!liveMap.follow && liveMap.hasFix) {
+              liveMap.follow = true;
+              liveMap.lat = liveMap.posLat; liveMap.lng = liveMap.posLng;
+              if (rec) rec.setAttribute("aria-pressed", "true");
+              drawLiveMap();
+            }
+          }, 25000);
+        }
+        drag = null;
+      });
     });
     if (rec) rec.addEventListener("click", function () {
       liveMap.follow = true;
       rec.setAttribute("aria-pressed", "true");
-      if (liveMap.hasFix) drawLiveMap();
+      if (liveMap.hasFix) {
+        liveMap.lat = liveMap.posLat; liveMap.lng = liveMap.posLng;
+        drawLiveMap();
+      }
+    });
+    var compass = $("map-compass");
+    if (compass) compass.addEventListener("click", function () {
+      liveMap.headingUp = !liveMap.headingUp;
+      compass.setAttribute("aria-pressed", liveMap.headingUp ? "false" : "true");
+      compass.title = liveMap.headingUp ? "Rumbo arriba" : "Norte arriba";
+      drawLiveMap();
     });
     var themeBtn = $("map-theme");
     if (themeBtn) themeBtn.addEventListener("click", function () {
@@ -2105,10 +2149,12 @@ body.navigating .map-side { top: 10px; }
   function fetchRoute(fromLat, fromLng) {
     var url = "https://router.project-osrm.org/route/v1/driving/" +
       fromLng + "," + fromLat + ";" + nav.destLng + "," + nav.destLat +
-      "?overview=full&geometries=geojson&steps=true";
+      "?overview=full&geometries=geojson&steps=true&alternatives=3";
     return fetch(url).then(function (r) { return r.json(); }).then(function (data) {
       if (!data.routes || !data.routes.length) throw new Error("sin ruta");
-      buildRoute(data.routes[0]);
+      var best = data.routes[0];
+      data.routes.forEach(function (r) { if (r.duration < best.duration) best = r; });
+      buildRoute(best);
     });
   }
   function geocode(q) {
