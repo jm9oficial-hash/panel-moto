@@ -1197,20 +1197,36 @@ public class MainActivity extends Activity implements LocationListener {
                     diag.append(tag).append(": 0 filas. ");
                     return null;
                 }
+                StringBuilder cols = new StringBuilder();
                 for (int i = 0; i < c.getColumnCount(); i++) {
+                    String name = c.getColumnName(i);
+                    int type = c.getType(i);
                     String val = c.getString(i);
-                    if (val == null) continue;
-                    val = val.trim();
-                    if (val.isEmpty() || "android_id".equals(val)) continue;
-                    try {
-                        long n = Long.parseLong(val);
-                        if (n != 0) return String.valueOf(n);
-                    } catch (NumberFormatException e) {
-                        if (val.length() >= 10) return val;
+                    if (cols.length() > 0) cols.append(", ");
+                    cols.append(name).append(" tipo=").append(type);
+                    if (val == null) {
+                        cols.append(" nulo");
+                        continue;
+                    }
+                    String t = val.trim();
+                    boolean digits = t.matches("[0-9]+");
+                    boolean hex = t.matches("[0-9a-fA-F]+");
+                    cols.append(" len=").append(t.length())
+                            .append(digits ? " dígitos" : hex ? " hex" : " texto");
+                    if (t.isEmpty() || "android_id".equals(t)) continue;
+                    if (digits) {
+                        try {
+                            long n = Long.parseLong(t);
+                            if (n != 0) return String.valueOf(n);
+                        } catch (NumberFormatException e) {
+                            return new java.math.BigInteger(t).toString();
+                        }
+                    } else if (hex && t.length() >= 8) {
+                        // La página de Google espera el GSF ID en decimal.
+                        return new java.math.BigInteger(t, 16).toString();
                     }
                 }
-                diag.append(tag).append(": fila sin valor útil (")
-                        .append(c.getColumnCount()).append(" columnas). ");
+                diag.append(tag).append(": fila sin valor útil [").append(cols).append("]. ");
                 return null;
             } catch (Exception e) {
                 diag.append(tag).append(": ").append(e.getClass().getSimpleName());
