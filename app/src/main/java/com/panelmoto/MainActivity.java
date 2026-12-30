@@ -1162,28 +1162,61 @@ public class MainActivity extends Activity implements LocationListener {
             });
         }
 
-        /** Lee el ID de Google Services Framework (solo local, no se envía ni se registra). */
+        /** Lee el ID de Google Services Framework (solo local, no se envía ni se registra).
+            Prueba las variantes conocidas del proveedor y, si ninguna da valor,
+            devuelve el diagnóstico por variante. */
         @JavascriptInterface
         public String getGsfId() {
+            StringBuilder diag = new StringBuilder();
+            String v;
+            v = tryGsf(Uri.parse("content://com.google.android.gsf.gservices"),
+                    new String[]{"value"}, "name=?", new String[]{"android_id"}, "V1", diag);
+            if (v != null) return v;
+            v = tryGsf(Uri.parse("content://com.google.android.gsf.gservices"),
+                    null, "name='android_id'", null, "V2", diag);
+            if (v != null) return v;
+            v = tryGsf(Uri.parse("content://com.google.android.gsf.gservices/android_id"),
+                    null, null, null, "V3", diag);
+            if (v != null) return v;
+            v = tryGsf(Uri.parse("content://com.google.android.gsf.gservices"),
+                    null, null, new String[]{"android_id"}, "V4", diag);
+            if (v != null) return v;
+            return "ERROR: sin ID. " + diag.toString().trim();
+        }
+
+        private String tryGsf(Uri uri, String[] projection, String selection,
+                              String[] args, String tag, StringBuilder diag) {
             android.database.Cursor c = null;
             try {
-                c = getContentResolver().query(
-                        Uri.parse("content://com.google.android.gsf.gservices"),
-                        null, null, new String[]{"android_id"}, null);
-                if (c != null && c.moveToFirst() && c.getColumnCount() >= 2) {
-                    String v = c.getString(1);
-                    if (v != null && !v.trim().isEmpty()) {
-                        try {
-                            return String.valueOf(Long.parseLong(v.trim()));
-                        } catch (NumberFormatException e) {
-                            return v.trim();
-                        }
+                c = getContentResolver().query(uri, projection, selection, args, null);
+                if (c == null) {
+                    diag.append(tag).append(": cursor nulo. ");
+                    return null;
+                }
+                if (!c.moveToFirst()) {
+                    diag.append(tag).append(": 0 filas. ");
+                    return null;
+                }
+                for (int i = 0; i < c.getColumnCount(); i++) {
+                    String val = c.getString(i);
+                    if (val == null) continue;
+                    val = val.trim();
+                    if (val.isEmpty() || "android_id".equals(val)) continue;
+                    try {
+                        long n = Long.parseLong(val);
+                        if (n != 0) return String.valueOf(n);
+                    } catch (NumberFormatException e) {
+                        if (val.length() >= 10) return val;
                     }
                 }
-                return "ERROR: el proveedor no devolvió el ID";
+                diag.append(tag).append(": fila sin valor útil (")
+                        .append(c.getColumnCount()).append(" columnas). ");
+                return null;
             } catch (Exception e) {
-                return "ERROR: " + e.getClass().getSimpleName() +
-                        (e.getMessage() != null ? " - " + e.getMessage() : "");
+                diag.append(tag).append(": ").append(e.getClass().getSimpleName());
+                if (e.getMessage() != null) diag.append(" - ").append(e.getMessage());
+                diag.append(". ");
+                return null;
             } finally {
                 if (c != null) c.close();
             }
